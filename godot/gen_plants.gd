@@ -74,7 +74,40 @@ func barks() -> void:
 			tree.set_pixel(x, y, t)
 	print("palm_bark ", palm.save_jpg(OUT.path_join("palm_bark.jpg"), 0.88), " tree_bark ", tree.save_jpg(OUT.path_join("tree_bark.jpg"), 0.88))
 
+# pine bough for the cone tiers: needles, jagged see-through lower edge (bottom rows), tiles around the cone
+func pine() -> void:
+	var S := 256
+	var img := Image.create(S, S, false, Image.FORMAT_RGBA8); img.fill(Color(0.10, 0.22, 0.12, 1.0))
+	for i in 5200:
+		var x := rng.randf_range(0, S); var y := rng.randf_range(0, S)
+		var a := rng.randf_range(0.9, 2.2); var l := rng.randf_range(4.0, 9.0)
+		var g := Color(0.12, 0.26, 0.13).lerp(Color(0.24, 0.42, 0.2), rng.randf()) * (0.75 + 0.5 * (float(y) / S))
+		for s in int(l):
+			var px := posmod(int(x + cos(a) * s), S); var py := int(y + sin(a) * s)
+			if py >= 0 and py < S: img.set_pixel(px, py, Color(g.r, g.g, g.b, 1.0))
+	for x in S:
+		var edge := 18.0 + 10.0 * sin(x * 0.35) + 7.0 * sin(x * 1.3 + 1.0) + rng.randf_range(-3.0, 3.0)   # ragged hanging tips
+		for y in range(S - int(edge), S):
+			img.set_pixel(x, y, Color(0, 0, 0, 0))
+	print("pine ", img.save_png(OUT.path_join("pine.png")))
+
+# bright, nearly neutral leaf clusters so the game's per-tree colours (incl. autumn tints) still show through
+func leaves_tint() -> void:
+	var S := 256
+	var img := Image.create(S, S, false, Image.FORMAT_RGBA8); img.fill(Color(0, 0, 0, 0))
+	for i in 560:
+		var x := rng.randf_range(0, S); var y := rng.randf_range(0, S)
+		var a := rng.randf() * TAU; var len := rng.randf_range(7.0, 13.0); var wid := len * rng.randf_range(0.35, 0.5)
+		var v := rng.randf_range(0.78, 1.0); var ca := cos(a); var sa := sin(a)
+		for yy in range(-int(len), int(len) + 1):
+			for xx in range(-int(len), int(len) + 1):
+				var lx := xx * ca + yy * sa; var ly := -xx * sa + yy * ca
+				if (lx * lx) / (len * len) + (ly * ly) / (wid * wid) <= 1.0:
+					var sh := v * (0.82 + 0.2 * (lx / len) - 0.1 * absf(ly / wid))
+					img.set_pixel(posmod(int(x) + xx, S), posmod(int(y) + yy, S), Color(sh * 0.95, sh, sh * 0.9, 1.0))
+	print("leaves_tint ", img.save_png(OUT.path_join("leaves_tint.png")))
+
 func _init() -> void:
 	OUT = ProjectSettings.globalize_path("res://").path_join("../models/tex").simplify_path()
 	rng.seed = 5
-	frond(); leaves(); barks(); quit()
+	frond(); leaves(); barks(); pine(); leaves_tint(); quit()

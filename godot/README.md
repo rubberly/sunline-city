@@ -15,3 +15,5 @@ Run a generator (from the repo root):
 | 5. Plants | `gen_plants.gd` | `models/tex/frond.png` (RGBA palm frond, base at top), `leaves.png` (RGBA leaf cluster), `palm_bark.jpg`, `tree_bark.jpg` |
 | 6. Mountains | `gen_rock.gd` | `models/tex/rock{,_n}.jpg` (neutral grey strata/cracks/lichen; the game's height colours tint it) |
 | 7. Cars | `gen_car.gd` | `models/tex/tire_tread{,_n}.jpg` (wraps the tyre), `tire_wall{,_n}.jpg` (round sidewall), `plate.jpg` (plate background; the game prints 16 different plates on it) |
+| 8. Forests | `gen_plants.gd` (pine, leaves_tint) | `models/tex/pine.png` (needles, ragged see-through lower edge), `leaves_tint.png` (bright leaves tinted by per-tree colours) |
+| Terrain | built in the game (`terrainH`) | 16 m height grid: rolling hills + terraced cliff bands in open countryside; flat in cities, towns, farms, swamps, beaches and along roads |
