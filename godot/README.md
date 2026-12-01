@@ -14,3 +14,4 @@ Run a generator (from the repo root):
 | 4. Facades | `gen_facades.gd` | `models/facade/{stucco,brick,office,glass}{,_em,_rm}.jpg` (512 px, 8 bays x 8 floors; _em = night windows, _rm = G roughness / B metalness) |
 | 5. Plants | `gen_plants.gd` | `models/tex/frond.png` (RGBA palm frond, base at top), `leaves.png` (RGBA leaf cluster), `palm_bark.jpg`, `tree_bark.jpg` |
 | 6. Mountains | `gen_rock.gd` | `models/tex/rock{,_n}.jpg` (neutral grey strata/cracks/lichen; the game's height colours tint it) |
+| 7. Cars | `gen_car.gd` | `models/tex/tire_tread{,_n}.jpg` (wraps the tyre), `tire_wall{,_n}.jpg` (round sidewall), `plate.jpg` (plate background; the game prints 16 different plates on it) |
