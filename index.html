@@ -3309,7 +3309,7 @@ function frame(now){
     const inp=axes();
     if(S.entry)updateEntry(S.stars>0?dt*2.2:dt);else if(S.exit)updateExit(dt);else if(player.inCar)updatePlayerCar(dt,inp);else if(!player.inAir)updatePlayerFoot(dt,inp);
   }
-  updateCars(dt);updateAir(dt);updatePeds(dt);updateLife(dt);updateJobs(dt);updateAirTraffic(dt);updatePedTag(dt);updateArenas(dt);updateReactions(dt);updateCull(dt);updateLobby(dt);updateHouseRob(dt);updateNews(dt);updateRealLife(dt);updateFree(dt);updateFinds(dt);updateAvatars(dt);updateVend(dt);updateAnimLayers(dt);updateMotos(dt);updateLively(dt);updateGTA(dt);updateCities(dt);updateParts(dt);if(S.started)worldFx(dt);
+  updateCars(dt);updateAir(dt);updatePeds(dt);updateLife(dt);updateJobs(dt);updateAirTraffic(dt);updatePedTag(dt);updateArenas(dt);updateReactions(dt);updateCull(dt);updateLobby(dt);updateHouseRob(dt);updateNews(dt);updateRealLife(dt);updateFree(dt);updateFinds(dt);updateAvatars(dt);updateVend(dt);updateAnimLayers(dt);updateSkyMap(dt);updateMotos(dt);updateLively(dt);updateGTA(dt);updateCities(dt);updateParts(dt);if(S.started)worldFx(dt);
   if(S.started){
     updateHeat(dt);updateMission(dt);updateCash(dt);updateShops(dt);updateHalls(dt);
     if(S.deadT>0){S.deadT-=dt;if(S.deadT<=0)respawn();}
@@ -4860,8 +4860,17 @@ function surfNormals(){if(qLevel<1||SURF.normals||Object.keys(SURF.n).length<4)r
   toast('Realistic road and ground detail loaded');}
 {const _sq=setQuality;setQuality=function(q){const r=_sq.apply(this,arguments);try{surfNormals();}catch(e){}return r;};}
 
+// ---------- realism pipeline part 2: Godot physical-sky + skyline reflection maps (godot/gen_sky.gd -> models/sky) ----------
+var SKYMAP={sets:{},cur:null,t:0};
+function skyMapLoad(){for(const n of ['night','dawn','morning','noon','afternoon','sunset','overcast']){const arr=new Array(6);let left=6;
+  for(let i=0;i<6;i++){const im=new Image();im.onload=()=>{arr[i]=im;if(--left===0){SKYMAP.sets[n]=arr;SKYMAP.t=0;}};im.src='models/sky/'+n+'_'+i+'.jpg';}}}
+function skyMapPick(){const t=S.time,el=Math.sin((t-0.25)*Math.PI*2);if(el<-0.08)return 'night';if(el>0.12&&(GFX.cloud>0.6||GFX.rain>0.3))return 'overcast';
+  return t<0.29||t>0.9?'dawn':t<0.42?'morning':t<0.58?'noon':t<0.7?'afternoon':'sunset';}
+function updateSkyMap(dt){SKYMAP.t-=dt;if(SKYMAP.t>0)return;SKYMAP.t=2;const want=skyMapPick();if(want===SKYMAP.cur)return;const set=SKYMAP.sets[want];if(!set)return;
+  ENV.images=set.slice();ENV.needsUpdate=true;SKYMAP.cur=want;}
+
 function start(){
-  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();setTimeout(surfLoad,2500);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
+  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();setTimeout(surfLoad,2500);setTimeout(skyMapLoad,3500);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
   {const fb=document.createElement('button');fb.id='freeBtn';fb.textContent='FREE PLAY (B)';fb.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:30;padding:5px 12px;border:0;border-radius:8px;background:rgba(45,211,111,.85);color:#062;font:700 12px Segoe UI,Arial,sans-serif;cursor:pointer';fb.addEventListener('click',e=>{e.stopPropagation();freeToggle();});document.body.appendChild(fb);}
   if(isTouch){$('touch').hidden=false;$('hint').hidden=true;}
   camYaw=player.h+Math.PI;

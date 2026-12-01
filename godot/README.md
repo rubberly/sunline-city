@@ -9,3 +9,4 @@ Run a generator (from the repo root):
 | Part | Script | Output |
 |---|---|---|
 | 1. Surfaces | `gen_surfaces.gd` | `models/tex/{asphalt,concrete,grass,sand}{,_n}.jpg` (512 px, seamless albedo + normal) |
+| 2. Sky reflections | `gen_sky.gd` (needs a window: `--rendering-method mobile --resolution 64x64`) | `models/sky/{night,dawn,morning,noon,afternoon,sunset,overcast}_{0..5}.jpg` (256 px cube faces, three.js slot order px,nx,py,ny,pz,nz; three flips X so px holds the view toward -X) |
