@@ -95,7 +95,7 @@ func sand() -> void:
 		for x in S:
 			var w := warp.get_pixel(x, y).r; var g := grain.get_pixel(x, y).r; var t := tone.get_pixel(x, y).r
 			var rip := sin((float(y) / S) * TAU * 18.0 + w * 6.0) * 0.5 + 0.5   # wind ripples, 18 per tile so it wraps
-			var b := 0.86 + 0.05 * (t - 0.5) + 0.06 * (g - 0.5) - 0.04 * rip
+			var b := 0.78 + 0.05 * (t - 0.5) + 0.06 * (g - 0.5) - 0.04 * rip
 			alb.set_pixel(x, y, Color(b * 0.98, b * 0.88, b * 0.66))
 			h[y * S + x] = rip * 0.8 + g * 0.3
 	save("sand.jpg", alb); save("sand_n.jpg", normal_from(h, 1.4))
