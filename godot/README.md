@@ -13,3 +13,4 @@ Run a generator (from the repo root):
 | 3. Pavers + water | `gen_part3.gd` | `models/tex/{brick,cobble}{,_n}.jpg` (2 m tiles), `models/tex/water_n.jpg` (ocean ripples) |
 | 4. Facades | `gen_facades.gd` | `models/facade/{stucco,brick,office,glass}{,_em,_rm}.jpg` (512 px, 8 bays x 8 floors; _em = night windows, _rm = G roughness / B metalness) |
 | 5. Plants | `gen_plants.gd` | `models/tex/frond.png` (RGBA palm frond, base at top), `leaves.png` (RGBA leaf cluster), `palm_bark.jpg`, `tree_bark.jpg` |
+| 6. Mountains | `gen_rock.gd` | `models/tex/rock{,_n}.jpg` (neutral grey strata/cracks/lichen; the game's height colours tint it) |
