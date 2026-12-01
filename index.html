@@ -3329,7 +3329,7 @@ function frame(now){
     {const sd=skyU.uSunDir.value;camera.getWorldDirection(_cd);_sv.copy(camera.position).addScaledVector(sd,1000).project(camera);
      const front=_cd.dot(sd),edge=1-clamp((Math.max(Math.abs(_sv.x),Math.abs(_sv.y))-0.9)/0.6,0,1);
      u.uSunVis.value=front>0.15?edge*(1-night)*(1-GFX.cloud*0.65)*clamp(sd.y*5,0,1)*(qLevel>=2?1:0):0;u.uSunPos.value.set(_sv.x*0.5+0.5,_sv.y*0.5+0.5);}
-    bloomPass.strength=0.2+night*1.0+GFX.wet*0.1;bloomPass.threshold=0.94-night*0.14;if(afterPass)afterPass.uniforms.damp.value=qLevel>=2?night*0.6:0;composer.render();}
+    bloomPass.strength=0.2+night*0.5+GFX.wet*0.1;bloomPass.threshold=0.94-night*0.06;if(afterPass)afterPass.uniforms.damp.value=qLevel>=2?night*0.6:0;composer.render();}
   else renderer.render(scene,camera);
   requestAnimationFrame(frame);
 }
@@ -4850,6 +4850,8 @@ function surfLoad(){const base='models/tex/',TL=new THREE.TextureLoader(),an=Mat
   img('grass.jpg',i=>{for(const t of [GT.grass,GT.grassBig]){t.image=i;t.anisotropy=an;t.needsUpdate=true;}});
   img('sand.jpg',i=>{GT.sand.image=i;GT.sand.anisotropy=an;GT.sand.needsUpdate=true;});
   TL.load(base+'asphalt.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(6,6);t.anisotropy=an;SURF.lotMap=t;M.lot.map=t;M.lot.color.setHex(0xb8b8bc);M.lot.userData.base=M.lot.color.clone();M.lot.needsUpdate=true;});
+  // part 4: Godot facades (512 px, same 8 bays x 8 floors layout) swapped into every building's textures
+  for(const k of ['stucco','brick','office','glass']){const T=FACADE_TEX[k];if(!T)continue;for(const [suf,key] of [['','map'],['_em','em'],['_rm','rm']])img('../facade/'+k+suf+'.jpg',i=>{const t=T[key];if(!t)return;t.image=i;t.anisotropy=an;t.needsUpdate=true;});}
   TL.load(base+'water_n.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;OCEAN_MAT.uniforms.uWaterN.value=t;OCEAN_MAT.uniforms.uHasN.value=1;});
   for(const n of ['brick','cobble'])TL.load(base+n+'.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=an;SURF[n]=t;surfPavers();});
   for(const n of ['brick_n','cobble_n'])TL.load(base+n+'.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;SURF.n[n]=t;surfPavers();});
