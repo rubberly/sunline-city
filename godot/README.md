@@ -12,3 +12,4 @@ Run a generator (from the repo root):
 | 2. Sky reflections | `gen_sky.gd` (needs a window: `--rendering-method mobile --resolution 64x64`) | `models/sky/{night,dawn,morning,noon,afternoon,sunset,overcast}_{0..5}.jpg` (256 px cube faces, three.js slot order px,nx,py,ny,pz,nz; three flips X so px holds the view toward -X) |
 | 3. Pavers + water | `gen_part3.gd` | `models/tex/{brick,cobble}{,_n}.jpg` (2 m tiles), `models/tex/water_n.jpg` (ocean ripples) |
 | 4. Facades | `gen_facades.gd` | `models/facade/{stucco,brick,office,glass}{,_em,_rm}.jpg` (512 px, 8 bays x 8 floors; _em = night windows, _rm = G roughness / B metalness) |
+| 5. Plants | `gen_plants.gd` | `models/tex/frond.png` (RGBA palm frond, base at top), `leaves.png` (RGBA leaf cluster), `palm_bark.jpg`, `tree_bark.jpg` |

@@ -301,7 +301,7 @@ const SWAMP_POOLS=[];for(const w of SWAMPS)for(let k=0;k<12;k++){const a=Math.ra
 const inSwampWater=(x,z)=>{for(const p of SWAMP_POOLS){const dx=x-p.x,dz=z-p.z;if(dx*dx+dz*dz<p.r*p.r)return true;}return false;};
 const swampFactor=(x,z)=>{let f=0;for(const w of SWAMPS)f=Math.max(f,1-clamp((Math.hypot(x-w.x,z-w.z)-w.r*0.6)/(w.r*0.7),0,1));return f;};
 const HOODS=[{name:'Heron Point',x:-960,z:-40,hs:115,ax:'x'},{name:'Cypress Park',x:-960,z:-840,hs:110,ax:'z'},{name:'Bayview Estates',x:-250,z:-1000,hs:130,ax:'x'},{name:'Lakewood',x:-300,z:1250,hs:130,ax:'z'},{name:'Willow Creek',x:-2050,z:-300,hs:130,ax:'z'}];HOODS.forEach(h=>{h.walks=[];});
-var ROBH_SRC=[],BENCHES=[],GAS_SPOTS=[],MTN_LIST=[];const HOOD_STREETS=[];const SFLATS={x0:-650,x1:-350,z0:192,z1:430,xs:[-560,-440],zs:[250,345]},SF_WALKS=[],LIFE_SPOTS=[],JOB_YARDS=[],JOBS={crane:null};const SPEEDWAY={x:-1100,z:760,A:130,R:80},STADIUM={x:0,z:600},HOME={x:-890,z:27,yaw:Math.PI};const SPRAWL={cells:new Map(),CS:160,chunks:[]};const CITIES=[{name:'Port Coral',x0:600,x1:1260,z0:-1320,z1:-700,core:[930,-1010],coreR:420,maxH:150,minH:14,style:'glass',spire:true,sign:['#0b3d5c','#ffffff'],gate:[702,-716,0]},{name:'Bay Harbor',x0:980,x1:1500,z0:-330,z1:330,core:[1200,0],coreR:380,maxH:70,minH:10,style:'stone',sign:['#c1121f','#ffffff'],gate:[996,-138,-Math.PI/2]}];
+var ROBH_SRC=[],BENCHES=[],GAS_SPOTS=[],MTN_LIST=[],TREE_MATS={};const HOOD_STREETS=[];const SFLATS={x0:-650,x1:-350,z0:192,z1:430,xs:[-560,-440],zs:[250,345]},SF_WALKS=[],LIFE_SPOTS=[],JOB_YARDS=[],JOBS={crane:null};const SPEEDWAY={x:-1100,z:760,A:130,R:80},STADIUM={x:0,z:600},HOME={x:-890,z:27,yaw:Math.PI};const SPRAWL={cells:new Map(),CS:160,chunks:[]};const CITIES=[{name:'Port Coral',x0:600,x1:1260,z0:-1320,z1:-700,core:[930,-1010],coreR:420,maxH:150,minH:14,style:'glass',spire:true,sign:['#0b3d5c','#ffffff'],gate:[702,-716,0]},{name:'Bay Harbor',x0:980,x1:1500,z0:-330,z1:330,core:[1200,0],coreR:380,maxH:70,minH:10,style:'stone',sign:['#c1121f','#ffffff'],gate:[996,-138,-Math.PI/2]}];
 const inCity=(x,z,pad)=>CITIES.find(c=>x>c.x0-(pad||0)&&x<c.x1+(pad||0)&&z>c.z0-(pad||0)&&z<c.z1+(pad||0));const inSprawl=(x,z)=>SPRAWL.cells.has(Math.floor(x/160)+','+Math.floor(z/160));const inHood=(x,z,pad)=>HOODS.some(h=>Math.abs(x-h.x)<h.hs+(pad||0)&&Math.abs(z-h.z)<h.hs+(pad||0));
 const FORESTS=[{x:-1150,z:-1350,r:210},{x:-2150,z:300,r:150}];
 const CHUNKED=[];
@@ -1277,7 +1277,7 @@ for(let z=-HALF;z<HALF;z+=22)addPalm(HALF+18+rand(-3,6),z+rand(-5,5),rand(1,1.4)
 for(let z=-HALF+6;z<HALF;z+=16)addPalm(HALF+10.5,z+rand(-2,2),rand(1.05,1.3));
 {
   const tg=new THREE.CylinderGeometry(0.2,0.36,8,6); tg.translate(0,4,0);
-  const fg=new THREE.PlaneGeometry(0.95,4.4,2,10);fg.rotateX(-Math.PI/2);fg.translate(0,0,2.2);{const p=fg.attributes.position;for(let i=0;i<p.count;i++){const z=p.getZ(i),x=p.getX(i);p.setY(i,-0.085*z*z-Math.abs(x)*0.35);p.setX(i,x*(1-z/5));}fg.computeVertexNormals();}
+  const fg=new THREE.PlaneGeometry(1.7,4.4,2,10);fg.rotateX(-Math.PI/2);fg.translate(0,0,2.2);{const p=fg.attributes.position;for(let i=0;i<p.count;i++){const z=p.getZ(i),x=p.getX(i);p.setY(i,-0.085*z*z-Math.abs(x)*0.35);p.setX(i,x*(1-z/8));}fg.computeVertexNormals();}
   const ti=new THREE.InstancedMesh(tg,M.trunk,palms.length), fi=new THREE.InstancedMesh(fg,M.frond,palms.length*12);
   const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),v=new THREE.Vector3(),sc=new THREE.Vector3();
   palms.forEach((p,k)=>{
@@ -1334,8 +1334,8 @@ const lcache={};function lathe(key,prof,zs){if(lcache[key])return lcache[key];co
   // shade trees: a trunk and a clumpy canopy of leafy lumps in a few greens
   if(trees.length){const tg2=new THREE.CylinderGeometry(0.16,0.26,3.4,7);tg2.translate(0,1.7,0);
     const cp=[];for(let k=0;k<6;k++){const a=k/6*Math.PI*2,r=k?1.3:0;cp.push(part(new THREE.IcosahedronGeometry(1,1),pick([0x3c5f2c,0x4a6d33,0x56783a,0x35552a]),Math.cos(a)*r,4.4+(k?rand(-0.3,0.4):0.9),Math.sin(a)*r,0,0,0,k?rand(1.3,1.7):1.9));}
-    const cg=mergeParts(cp),leafMat=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true});
-    const tt=new THREE.InstancedMesh(tg2,new THREE.MeshLambertMaterial({color:0x5b4a3a}),trees.length),tc=new THREE.InstancedMesh(cg,leafMat,trees.length);
+    const cg=mergeParts(cp),leafMat=new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true});TREE_MATS.leaf=leafMat;
+    const tt=new THREE.InstancedMesh(tg2,(TREE_MATS.trunk=new THREE.MeshLambertMaterial({color:0x5b4a3a})),trees.length),tc=new THREE.InstancedMesh(cg,leafMat,trees.length);
     trees.forEach((t,k)=>{e.set(0,t.rot,0);q.setFromEuler(e);v.set(t.x,0.2,t.z);sc.set(t.s,t.s,t.s);m.compose(v,q,sc);tt.setMatrixAt(k,m);tc.setMatrixAt(k,m);});
     tt.castShadow=tc.castShadow=true;scene.add(tt,tc);}
 }
@@ -4852,6 +4852,11 @@ function surfLoad(){const base='models/tex/',TL=new THREE.TextureLoader(),an=Mat
   TL.load(base+'asphalt.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(6,6);t.anisotropy=an;SURF.lotMap=t;M.lot.map=t;M.lot.color.setHex(0xb8b8bc);M.lot.userData.base=M.lot.color.clone();M.lot.needsUpdate=true;});
   // part 4: Godot facades (512 px, same 8 bays x 8 floors layout) swapped into every building's textures
   for(const k of ['stucco','brick','office','glass']){const T=FACADE_TEX[k];if(!T)continue;for(const [suf,key] of [['','map'],['_em','em'],['_rm','rm']])img('../facade/'+k+suf+'.jpg',i=>{const t=T[key];if(!t)return;t.image=i;t.anisotropy=an;t.needsUpdate=true;});}
+  // part 5: Godot palm fronds, leaf clusters and bark
+  TL.load(base+'frond.png',t=>{M.frond.map=t;M.frond.color.setHex(0xeef4e6);M.frond.alphaTest=0.5;M.frond.needsUpdate=true;});
+  TL.load(base+'leaves.png',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,2);const L=TREE_MATS.leaf;if(!L)return;L.map=t;L.vertexColors=false;L.flatShading=false;L.color.setHex(0xffffff);L.alphaTest=0.45;L.side=THREE.DoubleSide;L.needsUpdate=true;});
+  TL.load(base+'palm_bark.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(1,4);M.trunk.map=t;M.trunk.color.setHex(0xffffff);M.trunk.needsUpdate=true;});
+  TL.load(base+'tree_bark.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,1.5);const T=TREE_MATS.trunk;if(!T)return;T.map=t;T.color.setHex(0xffffff);T.needsUpdate=true;});
   TL.load(base+'water_n.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;OCEAN_MAT.uniforms.uWaterN.value=t;OCEAN_MAT.uniforms.uHasN.value=1;});
   for(const n of ['brick','cobble'])TL.load(base+n+'.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=an;SURF[n]=t;surfPavers();});
   for(const n of ['brick_n','cobble_n'])TL.load(base+n+'.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;SURF.n[n]=t;surfPavers();});
