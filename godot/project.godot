@@ -1,0 +1,5 @@
+; Sunline City realism pipeline: Godot is used as a tool to generate assets for the browser game.
+config_version=5
+
+[application]
+config/name="Sunline Realism Pipeline"

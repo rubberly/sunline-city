@@ -558,7 +558,7 @@ const M={
 {
   const shp=pts=>{const geo=new THREE.ShapeGeometry(new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],-p[1]))));geo.rotateX(-Math.PI/2);return geo;};
   const lg=shp(COAST);{const uv=lg.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*0.16,uv.getY(i)*0.16);}
-  const g=new THREE.Mesh(lg,new THREE.MeshLambertMaterial({color:0xffffff,map:GT.grassBig,side:THREE.DoubleSide}));g.receiveShadow=true;scene.add(g);
+  const g=new THREE.Mesh(lg,new THREE.MeshLambertMaterial({color:0xffffff,map:GT.grassBig,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:6}));g.receiveShadow=true;scene.add(g);
   const sandT=GT.sand.clone();sandT.repeat.set(1,1);sandT.needsUpdate=true;
   const sg=shp(COAST_SAND);{const uv=sg.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*0.1,uv.getY(i)*0.1);}
   const sm=new THREE.Mesh(sg,new THREE.MeshLambertMaterial({map:sandT,side:THREE.DoubleSide}));sm.position.y=-0.04;sm.receiveShadow=true;scene.add(sm);
@@ -579,16 +579,20 @@ roadTex.repeat.set(1,LEN/16);
 const shadeHex=(hex,t)=>{const n=parseInt(hex.slice(1),16);const f=v=>clamp(Math.round(v+t),0,255);return 'rgb('+f(n>>16)+','+f((n>>8)&255)+','+f(n&255)+')';};
 const ROADS_V=[['Lighthouse Rd','cobble'],['Marlin St','street'],['Banyan Rd','concrete'],['Mango St','brick'],['Sunline Ave','boulevard'],['Heron Way','fresh'],['Tarpon Ave','avenue'],['Cypress St','street'],['Beach Dr','beach']].map(([name,style])=>({name,style}));
 const ROADS_H=[['Driftwood Rd','concrete'],['Pelican St','street'],['Hibiscus Rd','fresh'],['Breakwater Ave','avenue'],['Flamingo Blvd','boulevard'],['Saltwind Ave','brick'],['Seagrape St','cobble'],['Lagoon Blvd','avenue'],['Harbor Dr','street']].map(([name,style])=>({name,style}));
+var ROAD_MATS=[];
 function roadMat(r){
   const tone=rand(-12,12),st=r.style;
-  const tex=canvasTex(64,128,(g,w,h)=>{
+  const paint=(g,w,h)=>{
     const base={avenue:'#34363d',street:'#4b4b51',concrete:'#a5a49d',brick:'#9a4b3b',boulevard:'#303238',beach:'#3c3d42',cobble:'#7d7a74',fresh:'#1f2024'}[st];
     g.fillStyle=shadeHex(base,tone);g.fillRect(0,0,w,h);
+    const asph=typeof SURF!=='undefined'&&SURF.asph&&/avenue|street|boulevard|beach|fresh/.test(st);
+    if(asph){g.drawImage(SURF.asph,0,0,64,64);g.drawImage(SURF.asph,0,64,64,64);g.globalAlpha=st==='fresh'?0.55:0.4;g.fillStyle=shadeHex(base,tone);g.fillRect(0,0,w,h);g.globalAlpha=1;}
+    else if(typeof SURF!=='undefined'&&SURF.conc&&st==='concrete'){g.globalAlpha=0.5;g.drawImage(SURF.conc,0,0,64,64);g.drawImage(SURF.conc,0,64,64,64);g.globalAlpha=1;}
     const speck=(n,a,b)=>{for(let i=0;i<n;i++){g.fillStyle=Math.random()<.5?a:b;g.fillRect(Math.random()*w,Math.random()*h,1,1);}};
     if(st==='brick'){for(let y=0;y<h;y+=4){const off=(y/4)%2?4:0;for(let x=-off;x<w;x+=8){g.fillStyle=shadeHex(pick(['#9a4b3b','#a8553f','#8c4334','#b0614a']),tone);g.fillRect(x+1,y+1,7,3);}}}
     else if(st==='cobble'){for(let y=0;y<h;y+=5)for(let x=(y/5)%2?2:0;x<w;x+=5){g.fillStyle=shadeHex(pick(['#8a867f','#6f6c66','#999590']),tone);g.beginPath();g.arc(x+2.5,y+2.5,2.2,0,6.3);g.fill();}}
     else if(st==='concrete'){speck(300,'#9a9992','#b1b0aa');g.fillStyle='rgba(0,0,0,.25)';for(let y=0;y<h;y+=32)g.fillRect(0,y,w,1);g.fillRect(31,0,1,h);}
-    else{speck(500,shadeHex(base,tone-8),shadeHex(base,tone+8));
+    else if(!asph){speck(500,shadeHex(base,tone-8),shadeHex(base,tone+8));
       if(st==='street'){g.strokeStyle='rgba(0,0,0,.35)';for(let k=0;k<5;k++){g.beginPath();let x=rand(5,59),y=rand(0,128);g.moveTo(x,y);for(let s=0;s<5;s++){x+=rand(-4,4);y+=rand(2,6);g.lineTo(x,y);}g.stroke();}
         g.fillStyle='rgba(0,0,0,.18)';g.fillRect(rand(8,40),rand(0,100),rand(8,16),rand(6,20));}}
     const Y='#e2b33c',Wt='#e8e4d8';
@@ -604,9 +608,10 @@ function roadMat(r){
       case 'boulevard':g.fillStyle='#55575d';g.fillRect(26,0,12,h);dash(15,2,Wt,16,32);dash(47,2,Wt,16,32);solid(3,2,Wt);solid(59,2,Wt);break;
       case 'beach':speck(160,'#d9c48f','#c8b27a');solid(29,2,Y);solid(33,2,Y);g.fillStyle='#2e9e5b';g.fillRect(4,0,7,h);g.fillRect(53,0,7,h);solid(11,1,'#fff');solid(52,1,'#fff');break;
     }
-  });
+  };
+  const tex=canvasTex(64,128,paint);
   tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(1,LEN/16);
-  return wetMat(new THREE.MeshPhongMaterial({map:tex,shininess:10,specular:0x111111}));
+  const mat=wetMat(new THREE.MeshPhongMaterial({map:tex,shininess:10,specular:0x111111}));ROAD_MATS.push({tex,paint,st,mat});return mat;
 }
 function streetAt(x,z){if(x<-HALF-20||Math.abs(z)>HALF+20){if(Math.abs(z-152)<10&&x<-312)return 'Westgate Rd';if(Math.abs(z+152)<10&&x<-466)return 'Airport Rd';if(Math.abs(x+152)<10&&z>312)return 'Southside Blvd';const sd=landSDF(x,z);if(sd>-90&&sd<-50&&x<120)return 'Coastal Highway';if(sd>16)return 'Open water';}const i=clamp(Math.round((x+HALF)/CELL),0,N),j=clamp(Math.round((z+HALF)/CELL),0,N);
   return Math.abs(x-rp(i))<Math.abs(z-rp(j))?ROADS_V[i].name:ROADS_H[j].name;}
@@ -4832,8 +4837,31 @@ function mallEnter(){if(MALL.el||player.inCar)return;RL&&(RL.sit=null);
 function mallLeave(){if(!MALL.el)return;MALL.el.remove();MALL.el=null;if(MALL.btn){MALL.btn.remove();MALL.btn=null;}S.inMall=false;
   if(MALL.door){player.x=MALL.door.x;player.z=MALL.door.z-1.5;player.y=0.25;player.h=Math.PI;player.vx=player.vz=player.vy=0;}try{if(AC&&AC.state==='suspended')AC.resume();}catch(e){}toast('Thanks for visiting Lantern Court Mall!');}
 
+// ---------- realism pipeline part 1: Godot-generated surfaces (godot/gen_surfaces.gd -> models/tex) ----------
+var SURF={n:{},normals:false};
+function surfLoad(){const base='models/tex/',TL=new THREE.TextureLoader(),an=Math.min(4,renderer.capabilities.getMaxAnisotropy?renderer.capabilities.getMaxAnisotropy():1);
+  const img=(n,cb)=>{const i=new Image();i.onload=()=>cb(i);i.src=base+n;};
+  // roads: every street style is repainted at 4x resolution, asphalt styles on top of the Godot asphalt
+  img('asphalt.jpg',i=>{SURF.asph=i;surfRoads(an);});
+  img('concrete.jpg',i=>{SURF.conc=i;GT.walk.image=i;GT.walk.anisotropy=an;GT.walk.needsUpdate=true;surfRoads(an);});
+  img('grass.jpg',i=>{for(const t of [GT.grass,GT.grassBig]){t.image=i;t.anisotropy=an;t.needsUpdate=true;}});
+  img('sand.jpg',i=>{GT.sand.image=i;GT.sand.anisotropy=an;GT.sand.needsUpdate=true;});
+  TL.load(base+'asphalt.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(6,6);t.anisotropy=an;SURF.lotMap=t;M.lot.map=t;M.lot.color.setHex(0xb8b8bc);M.lot.userData.base=M.lot.color.clone();M.lot.needsUpdate=true;});
+  for(const n of ['asphalt_n','concrete_n','grass_n','sand_n'])TL.load(base+n+'.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;SURF.n[n]=t;surfNormals();});}
+// bump maps on Medium/High: swap the flat road + grass materials for ones that take normal maps (roads also get the rain-wet shine)
+function surfRoads(an){if(!SURF.asph)return;for(const R of ROAD_MATS){const c=document.createElement('canvas');c.width=256;c.height=512;const g=c.getContext('2d');g.scale(4,4);R.paint(g,64,128);R.tex.image=c;R.tex.anisotropy=an||1;R.tex.needsUpdate=true;}}
+function surfNormals(){if(qLevel<1||SURF.normals||Object.keys(SURF.n).length<4)return;SURF.normals=true;const N=SURF.n;
+  const lotN=N.asphalt_n.clone();lotN.repeat.set(6,6);lotN.needsUpdate=true;
+  M.sidewalk.normalMap=N.concrete_n;M.sidewalk.normalScale.set(0.7,0.7);M.sidewalk.needsUpdate=true;M.lot.normalMap=lotN;M.lot.normalScale.set(0.8,0.8);M.lot.needsUpdate=true;
+  {const c=document.createElement('canvas');c.width=256;c.height=512;const g=c.getContext('2d');g.drawImage(N.asphalt_n.image,0,0,256,256);g.drawImage(N.asphalt_n.image,0,256,256,256);
+    for(const R of ROAD_MATS){if(!/avenue|street|boulevard|beach|fresh/.test(R.st))continue;const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.copy(R.tex.repeat);R.mat.normalMap=t;R.mat.normalScale.set(0.85,0.85);R.mat.needsUpdate=true;}}
+  const gN=N.grass_n.clone();gN.repeat.copy(GT.grass.repeat);gN.needsUpdate=true;const grass=new THREE.MeshPhongMaterial({color:0xffffff,map:GT.grass,normalMap:gN,normalScale:new THREE.Vector2(0.8,0.8),shininess:4,specular:0x0a0a0a});
+  const oldG=M.grass;scene.traverse(o=>{if(o.material===oldG)o.material=grass;});M.grass=grass;
+  toast('Realistic road and ground detail loaded');}
+{const _sq=setQuality;setQuality=function(q){const r=_sq.apply(this,arguments);try{surfNormals();}catch(e){}return r;};}
+
 function start(){
-  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
+  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();setTimeout(surfLoad,2500);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
   {const fb=document.createElement('button');fb.id='freeBtn';fb.textContent='FREE PLAY (B)';fb.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:30;padding:5px 12px;border:0;border-radius:8px;background:rgba(45,211,111,.85);color:#062;font:700 12px Segoe UI,Arial,sans-serif;cursor:pointer';fb.addEventListener('click',e=>{e.stopPropagation();freeToggle();});document.body.appendChild(fb);}
   if(isTouch){$('touch').hidden=false;$('hint').hidden=true;}
   camYaw=player.h+Math.PI;
