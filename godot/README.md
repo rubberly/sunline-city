@@ -19,3 +19,4 @@ Run a generator (from the repo root):
 | Terrain | built in the game (`terrainH`) | 16 m height grid: rolling hills + terraced cliff bands in open countryside; flat in cities, towns, farms, swamps, beaches and along roads |
 | 9. Clouds | `gen_clouds.gd` | `models/tex/clouds.jpg` (R = billowy density, G = lighting: dark bellies, bright edges, self-shadow) |
 | 10. Interiors | `gen_interiors.gd` | `models/tex/{parquet,marble,plaster,carpet}.jpg` (break-in houses + skyscraper lobby) |
+| 11. Roofs | `gen_roofs.gd` | `models/tex/shingles.jpg` (neutral 3-tab shingles, tinted per house), `roofgravel.jpg` (flat roofs: gravel, tar seams, drains, stains) |
