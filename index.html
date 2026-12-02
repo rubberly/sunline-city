@@ -379,9 +379,15 @@ function vertical(p,dt){
   if(p.y==null)p.y=0;
   const d=deckAt(p.x,p.z,p.y,0.7,(p.vy||0)<-1?0.4:1.3);
   if(d&&(p.vy||0)<=0.5){p.y=d.h;p.vy=0;p.deck=d;
-    if(p.h!=null){const f=Math.sin(p.h)*d.s.ux+Math.cos(p.h)*d.s.uz;p.pitch=lerp(p.pitch||0,(d.s.by-d.s.ay)/d.s.L*f,0.3);}}
-  else{p.deck=null;const gh=terrainH(p.x,p.z);
-    if(p.y-gh<0.35&&p.y>gh-3&&(p.vy||0)<=0.5){p.y=gh;p.vy=0;}else{p.vy=(p.vy||0)-22*dt;p.y+=p.vy*dt;if(p.y<=gh){if(p.vy<-12&&p.hp!=null)p.hp-=(-p.vy-12)*3;p.y=gh;p.vy=0;}}
+    if(p.h!=null){const f=Math.sin(p.h)*d.s.ux+Math.cos(p.h)*d.s.uz;p.pitch=lerp(p.pitch||0,(d.s.by-d.s.ay)/d.s.L*f,0.3);}
+    if(d.s.ramp){p._ramp=d.s;p._rampT=d.t;}else p._ramp=null;}
+  else{
+    if(p._ramp&&p._rampT>0.85&&p.vx!=null){const sp=Math.hypot(p.vx,p.vz),r=p._ramp,fw=Math.sin(p.h||0)*r.ux+Math.cos(p.h||0)*r.uz;if(sp>5&&fw>0.3){p.vy=sp*((r.by-r.ay)/r.L)*1.15+1.5;p.y+=0.05;if(typeof rampLaunch==='function')rampLaunch(p,r,sp);}}
+    p._ramp=null;p.deck=null;const gh=terrainH(p.x,p.z);
+    if(p.y-gh<0.35&&p.y>gh-3&&(p.vy||0)<=0.5){p._gvy=dt>0&&p._lgh!=null?(gh-p._lgh)/dt:0;p.y=gh;p.vy=0;if(typeof STUNT!=='undefined'&&STUNT.air&&p===player.inCar)rampLand(p);}
+    else{if((p._gvy||0)>3&&(p.vy||0)<=0.5&&p.y>gh){p.vy=Math.min(p._gvy,18);if(typeof rampLaunch==='function'&&p===player.inCar)rampLaunch(p,null,0);}p._gvy=0;
+      p.vy=(p.vy||0)-22*dt;p.y+=p.vy*dt;if(p.y<=gh){if(p.vy<-12&&p.hp!=null)p.hp-=(-p.vy-12)*3;p.y=gh;p.vy=0;if(typeof rampLand==='function')rampLand(p);}}
+    p._lgh=gh;
     if(gh>0.05&&p.h!=null&&p.y<=gh+0.05){const fx=Math.sin(p.h),fz=Math.cos(p.h);p.pitch=lerp(p.pitch||0,(terrainH(p.x+fx*2,p.z+fz*2)-terrainH(p.x-fx*2,p.z-fz*2))/4,0.3);}else if(p.pitch)p.pitch*=0.95;}
   return p.deck;}
 function hwyPoint(hw,d){d=clamp(d,0,hw.len);let s=hw.segs[hw.segs.length-1];for(const q of hw.segs){if(d<=q.start+q.L){s=q;break;}}
@@ -3360,13 +3366,13 @@ let last=performance.now();
 function frame(now){
   if(S.inMall){last=now;requestAnimationFrame(frame);return;}
   if(!S.ldone){S.lf=(S.lf||0)+1;if(S.lf===4){S.ldone=true;const l=$('loading');if(l){l.classList.add('done');setTimeout(()=>l.remove(),900);}}}
-  const rdt=clamp((now-last)/1000,0,0.05);last=now;pollPad(rdt);const dt=S.paused?0:rdt;clock+=dt;
+  const rdt=clamp((now-last)/1000,0,0.05);last=now;pollPad(rdt);const dt=S.paused?0:rdt*(S.slow||1);clock+=dt;
   updateSky(dt);
   if(S.started){
     const inp=axes();
     if(S.entry)updateEntry(S.stars>0?dt*2.2:dt);else if(S.exit)updateExit(dt);else if(player.inCar)updatePlayerCar(dt,inp);else if(!player.inAir)updatePlayerFoot(dt,inp);
   }
-  updateCars(dt);updateAir(dt);updatePeds(dt);updateLife(dt);updateJobs(dt);updateAirTraffic(dt);updatePedTag(dt);updateArenas(dt);updateReactions(dt);updateCull(dt);updateLobby(dt);updateHouseRob(dt);updateNews(dt);updateRealLife(dt);updateFree(dt);updateFinds(dt);updateAvatars(dt);updateVend(dt);updateAnimLayers(dt);updateSkyMap(dt);updateMotos(dt);updateLively(dt);updateGTA(dt);updateCities(dt);updateParts(dt);if(S.started)worldFx(dt);
+  updateCars(dt);updateAir(dt);updatePeds(dt);updateLife(dt);updateJobs(dt);updateAirTraffic(dt);updatePedTag(dt);updateArenas(dt);updateReactions(dt);updateCull(dt);updateLobby(dt);updateHouseRob(dt);updateNews(dt);updateRealLife(dt);updateFree(dt);updateFinds(dt);updateAvatars(dt);updateVend(dt);updateAnimLayers(dt);updateSkyMap(dt);updateStunts(rdt);updateMotos(dt);updateLively(dt);updateGTA(dt);updateCities(dt);updateParts(dt);if(S.started)worldFx(dt);
   if(S.started){
     updateHeat(dt);updateMission(dt);updateCash(dt);updateShops(dt);updateHalls(dt);
     if(S.deadT>0){S.deadT-=dt;if(S.deadT<=0)respawn();}
@@ -4977,8 +4983,48 @@ function carDetailLoad(){const base='models/tex/',TL=new THREE.TextureLoader();
       g.fillStyle='#c0392b';g.font='italic 13px Georgia,serif';g.fillText('Sunshine State of Mind',x+128,y+108);}
     const t=new THREE.CanvasTexture(c);t.anisotropy=4;const K=plateKit();K.m.map=t;K.m.needsUpdate=true;};im.src=base+'plate.jpg';}
 
+// ---------- GTA-style jumps: ramps beside the roads, 8 unique stunt jumps (slow motion + bonus), air time ----------
+var STUNT={ramps:[],found:{},air:null,hintT:0};
+function rampGeo(len,w,h){const L=len/2,W=w/2;const P=[[-W,0,-L],[W,0,-L],[W,h,L],[-W,h,L],[-W,0,L],[W,0,L]];
+  const tri=[[0,1,2],[0,2,3],[4,3,2],[4,2,5],[0,3,4],[1,5,2],[0,4,5],[0,5,1]];const pos=[],uv=[],grp=[];
+  const uvq=[[0,0],[1,0],[1,1],[0,1],[0,1],[1,1]];
+  tri.forEach((t,ti)=>{for(const k of t){pos.push(...P[k]);uv.push(uvq[k][0]*(ti<2?w/2:len/2),uvq[k][1]*(ti<2?len/2:h));}});
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+  g.addGroup(0,6,0);g.addGroup(6,18,1);return g;}
+function stuntMats(){if(stuntMats.m)return stuntMats.m;const T=THREE;
+  const wood=canvasTex(128,128,(g,w,h)=>{for(let y=0;y<h;y+=16){g.fillStyle=`rgb(${120+Math.random()*30|0},${85+Math.random()*20|0},${52+Math.random()*12|0})`;g.fillRect(0,y,w,15);g.fillStyle='rgba(0,0,0,.35)';g.fillRect(0,y+15,w,1);}});
+  const steel=canvasTex(128,128,(g,w,h)=>{g.fillStyle='#8d9196';g.fillRect(0,0,w,h);g.fillStyle='rgba(255,255,255,.12)';for(let i=0;i<w;i+=8){g.fillRect(i,0,2,h);}g.fillStyle='rgba(0,0,0,.15)';for(let y=0;y<h;y+=32)g.fillRect(0,y,w,2);});
+  const chev=canvasTex(128,64,(g,w,h)=>{g.fillStyle='#ffd60a';g.fillRect(0,0,w,h);g.fillStyle='#111';for(let x=-h;x<w;x+=32){g.beginPath();g.moveTo(x,h);g.lineTo(x+16,h);g.lineTo(x+16+h,0);g.lineTo(x+h,0);g.fill();}});
+  for(const t of [wood,steel,chev])t.wrapS=t.wrapT=T.RepeatWrapping;
+  return stuntMats.m={kick:[new T.MeshLambertMaterial({map:wood}),new T.MeshLambertMaterial({map:wood,color:0xbba184})],big:[new T.MeshPhongMaterial({map:steel,shininess:40}),new T.MeshLambertMaterial({map:chev})]};}
+function addRamp(x,z,yaw,stunt){const len=stunt?14:7.5,w=stunt?6:4.2,h=stunt?4.4:1.7,ux=Math.sin(yaw),uz=Math.cos(yaw);
+  const gy=terrainH(x,z);const m=new THREE.Mesh(rampGeo(len,w,h),stunt?stuntMats().big:stuntMats().kick);m.position.set(x,gy+0.02,z);m.rotation.y=yaw;m.castShadow=m.receiveShadow=true;scene.add(m);
+  const seg={ax:x-ux*len/2,az:z-uz*len/2,ay:gy+0.03,bx:x+ux*len/2,bz:z+uz*len/2,by:gy+h,ux,uz,L:len,hw:w/2,hi:-3,ramp:true,stunt:!!stunt,id:'r'+Math.round(x)+'_'+Math.round(z)};
+  SEGS.push(seg);STUNT.ramps.push(Object.assign({x,z,yaw,m},seg));return seg;}
+function stuntClear(x,z,ux,uz,from,to){for(let d=from;d<=to;d+=5){const px=x+ux*d,pz=z+uz*d;if(roofAt(px,pz)>0||inDeepWater(px,pz)||Math.abs(terrainH(px,pz)-terrainH(x,z))>6)return false;
+    for(const s of SEGS)if(!s.ramp&&Math.max(s.ay,s.by)>2.5){const rx=px-s.ax,rz=pz-s.az,t=(rx*s.ux+rz*s.uz)/s.L;if(t>=0&&t<=1&&Math.abs(rx*s.uz-rz*s.ux)<s.hw+4)return false;}}return true;}
+function stuntSetup(){try{STUNT.found=JSON.parse(localStorage.getItem('sunline-stunts')||'{}')||{};}catch(e){STUNT.found={};}
+  const cands=[];for(const pl of ROADS2)for(let k=0;k+1<pl.length;k++){const [ax,az]=pl[k],[bx,bz]=pl[k+1],L=Math.hypot(bx-ax,bz-az);if(L<130)continue;const ux=(bx-ax)/L,uz=(bz-az)/L;
+    for(const sd of [-1,1]){const t=0.35+0.3*((k*7+(sd>0?3:0))%5)/4,x=ax+ux*L*t-uz*sd*12,z=az+uz*L*t+ux*sd*12;if(roofAt(x,z)>0||inDeepWater(x,z)||inSprawl(x,z)&&Math.random()<0.6)continue;cands.push({x,z,ux,uz,L});}}
+  const used=[],far=(x,z,d)=>!used.some(u=>Math.hypot(u[0]-x,u[1]-z)<d);let big=0,kick=0;
+  cands.sort((a,b)=>b.L-a.L);
+  for(const c of cands){if(big>=6)break;if(!far(c.x,c.z,420)||!stuntClear(c.x,c.z,c.ux,c.uz,8,75))continue;used.push([c.x,c.z]);addRamp(c.x,c.z,Math.atan2(c.ux,c.uz),true);big++;}
+  for(const z of [-230,120]){const x=HALF+34;if(far(x,z,200)&&stuntClear(x,z,0,1,8,70)){used.push([x,z]);addRamp(x,z,0,true);big++;}}
+  for(const c of cands){if(kick>=22)break;if(!far(c.x,c.z,190)||!stuntClear(c.x,c.z,c.ux,c.uz,5,35))continue;used.push([c.x,c.z]);addRamp(c.x,c.z,Math.atan2(c.ux,c.uz),false);kick++;}
+  for(const z of [-60,250]){const x=HALF+42;if(far(x,z,120)){used.push([x,z]);addRamp(x,z,Math.PI,false);kick++;}}
+  STUNT.total=STUNT.ramps.filter(r=>r.stunt).length;}
+// called from vertical() when a car leaves the top of a ramp / lands again
+function rampLaunch(p,s,sp){if(p!==player.inCar)return;STUNT.air={t:0,x0:p.x,z0:p.z,s,sp};if(s.stunt&&!STUNT.found[s.id]){S.slow=0.4;toast('UNIQUE STUNT JUMP!');}}
+function rampLand(p){const A=STUNT.air;if(!A||p!==player.inCar)return;STUNT.air=null;S.slow=1;const dist=Math.hypot(p.x-A.x0,p.z-A.z0),t=A.t;
+  if(A.s&&A.s.stunt&&t>0.7&&dist>18){if(!STUNT.found[A.s.id]){STUNT.found[A.s.id]=true;try{localStorage.setItem('sunline-stunts',JSON.stringify(STUNT.found));}catch(e){}addMoney(500);
+      big('UNIQUE STUNT BONUS','+$500 · '+Math.round(dist)+' m · '+t.toFixed(1)+' s air · stunt jumps '+Object.keys(STUNT.found).length+'/'+STUNT.total,true);}
+    else toast('Stunt jump · '+Math.round(dist)+' m · '+t.toFixed(1)+' s air','cash');}
+  else if(t>1.0){const bonus=Math.round(t*20)*5;addMoney(bonus);toast('Air time '+t.toFixed(1)+' s · '+Math.round(dist)+' m · +$'+bonus,'cash');}}
+function updateStunts(rdt){const A=STUNT.air;if(A){A.t+=rdt*(S.slow||1);if(A.t>9||!player.inCar){STUNT.air=null;S.slow=1;}}else if(S.slow&&S.slow!==1)S.slow=1;
+  STUNT.hintT-=rdt;if(STUNT.hintT<=0&&player.inCar){STUNT.hintT=2;const c=player.inCar;for(const r of STUNT.ramps){if(!r.stunt||STUNT.found[r.id])continue;const d=Math.hypot(r.x-c.x,r.z-c.z);if(d<90&&d>30&&!r.hinted){r.hinted=true;toast('Unique stunt jump ahead · hit the ramp fast');break;}}}}
+
 function start(){
-  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();setTimeout(surfLoad,2500);setTimeout(skyMapLoad,3500);setTimeout(carDetailLoad,3000);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
+  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();stuntSetup();setTimeout(surfLoad,2500);setTimeout(skyMapLoad,3500);setTimeout(carDetailLoad,3000);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
   {const fb=document.createElement('button');fb.id='freeBtn';fb.textContent='FREE PLAY (B)';fb.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:30;padding:5px 12px;border:0;border-radius:8px;background:rgba(45,211,111,.85);color:#062;font:700 12px Segoe UI,Arial,sans-serif;cursor:pointer';fb.addEventListener('click',e=>{e.stopPropagation();freeToggle();});document.body.appendChild(fb);}
   if(isTouch){$('touch').hidden=false;$('hint').hidden=true;}
   camYaw=player.h+Math.PI;
