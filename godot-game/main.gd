@@ -39,7 +39,14 @@ func _ready() -> void:
 	var g: Dictionary = W.grid
 	C = g.C; X0 = g.x0; Z0 = g.z0; NX = int(g.NX); NZ = int(g.NZ)
 	flags = Marshalls.base64_to_raw(g.flags)
-	build_heights(Marshalls.base64_to_raw(g.h10))
+	# hills/mountains on every open space (tools/gen_terrain.gd); fall back to the browser's own heights
+	var tb := FileAccess.get_file_as_bytes("res://terrain16.bin")
+	if tb.size() == NX * NZ * 2:
+		var h10 := PackedByteArray(); h10.resize(tb.size())
+		for k in NX * NZ: h10.encode_u16(k * 2, int(tb.decode_u16(k * 2) / 2))
+		build_heights(h10)
+	else:
+		build_heights(Marshalls.base64_to_raw(g.h10))
 	build_environment()
 	build_terrain()
 	build_water()
@@ -123,17 +130,16 @@ func in_city(x: float, z: float) -> bool:
 # ---------- sky, sun, fog, post ----------
 func build_environment() -> void:
 	var env := Environment.new()
-	var sky := Sky.new(); var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.22, 0.47, 0.86); sm.sky_horizon_color = Color(0.66, 0.8, 0.95)
-	sm.ground_horizon_color = Color(0.66, 0.8, 0.95); sm.ground_bottom_color = Color(0.3, 0.38, 0.45)
-	sm.sun_angle_max = 30.0; sm.sky_curve = 0.12
+	var sky := Sky.new(); var sm := PhysicalSkyMaterial.new()   # physically based sky (real-world look)
+	sm.rayleigh_coefficient = 2.0; sm.mie_coefficient = 0.006; sm.turbidity = 8.0; sm.ground_color = Color(0.32, 0.31, 0.27); sm.energy_multiplier = 9.0
 	sky.sky_material = sm; env.sky = sky; env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.62, 0.67, 0.74); env.ambient_light_energy = 0.75
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_exposure = 0.92; env.tonemap_white = 6.0
 	env.ssao_enabled = true; env.ssao_radius = 1.5; env.ssao_intensity = 1.6
 	env.glow_enabled = true; env.glow_intensity = 0.4; env.glow_bloom = 0.04
 	env.fog_enabled = true; env.fog_density = 0.00045; env.fog_light_color = Color(0.68, 0.79, 0.93); env.fog_sky_affect = 0.1; env.fog_aerial_perspective = 0.3
-	env.adjustment_enabled = true; env.adjustment_saturation = 1.18; env.adjustment_contrast = 1.06
+	env.adjustment_enabled = true; env.adjustment_saturation = 0.95; env.adjustment_contrast = 1.04
+	env.fog_density = 0.00035; env.fog_aerial_perspective = 0.75   # distant hills fade into atmospheric haze like real landscapes
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(deg_to_rad(-48), deg_to_rad(-35), 0)
@@ -313,12 +319,12 @@ func tree_mesh(pine: bool) -> ArrayMesh:
 	if pine:
 		for t in 3:
 			var c := CylinderMesh.new(); c.top_radius = 0.0; c.bottom_radius = 2.4 - t * 0.6; c.height = 3.2; c.radial_segments = 9
-			_add_part(st, c, Transform3D(Basis(), Vector3(0, 3.6 + t * 1.7, 0)), Color(0.1, 0.3, 0.1).lerp(Color(0.18, 0.42, 0.14), t / 2.0))
+			_add_part(st, c, Transform3D(Basis(), Vector3(0, 3.6 + t * 1.7, 0)), Color(0.08, 0.17, 0.08).lerp(Color(0.13, 0.25, 0.11), t / 2.0))
 	else:
 		var offs := [Vector3(0, 5.0, 0), Vector3(1.1, 4.4, 0.4), Vector3(-1.0, 4.6, -0.5), Vector3(0.2, 6.0, -0.6)]
 		for t in 4:
 			var s := SphereMesh.new(); s.radius = 1.8 - t * 0.2; s.height = 3.2 - t * 0.3; s.radial_segments = 10; s.rings = 6
-			_add_part(st, s, Transform3D(Basis(), offs[t]), Color(0.28, 0.6, 0.18).lerp(Color(0.46, 0.74, 0.24), t / 3.0))
+			_add_part(st, s, Transform3D(Basis(), offs[t]), Color(0.16, 0.27, 0.1).lerp(Color(0.26, 0.37, 0.14), t / 3.0))
 	return st.commit()
 
 func build_trees() -> void:

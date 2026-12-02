@@ -33,12 +33,16 @@ void fragment() {
 	float small = texture(noise_tex, uv / 17.0).r;
 	vec3 g = mix(texture(grass_tex, uv / 7.0).rgb, texture(grass_tex, uv / 37.0).rgb, 0.45);
 	float lum = dot(g, vec3(0.333));
-	vec3 tint = mix(vec3(0.2, 0.52, 0.1), vec3(0.42, 0.62, 0.12), smoothstep(0.3, 0.7, big));
-	tint = mix(tint, vec3(0.14, 0.42, 0.12), smoothstep(0.55, 0.8, mid) * 0.6);
-	vec3 grass = tint * (0.5 + lum * 0.9) * (0.9 + 0.2 * small);
+	// real-world grass: lush olive green low down and in damp hollows, dry golden grass on ridges and high slopes (coastal hills)
+	float dry = clamp(smoothstep(6.0, 45.0, wpos.y) * 0.65 + (big - 0.5) * 0.5 + slope * 0.4, 0.0, 1.0);
+	vec3 lush = vec3(0.24, 0.33, 0.12);
+	vec3 dryc = vec3(0.5, 0.44, 0.24);
+	vec3 tint = mix(lush, dryc, dry);
+	tint = mix(tint, tint * vec3(0.85, 1.0, 0.8), smoothstep(0.55, 0.8, mid) * 0.5);
+	vec3 grass = tint * (0.62 + lum * 0.8) * (0.9 + 0.2 * small);
 	vec3 dirt = vec3(0.47, 0.35, 0.22) * (0.8 + 0.4 * small);
 	vec3 rock = tri(rock_tex, wpos, wnrm, 1.0 / 9.0) * vec3(0.96, 0.86, 0.72);
-	rock = mix(rock, rock * vec3(0.85, 0.72, 0.58), 0.5 + 0.5 * sin(wpos.y * 1.7));
+	rock = mix(rock, rock * vec3(0.88, 0.8, 0.7), (0.5 + 0.5 * sin(wpos.y * 1.3 + mid * 6.0)) * 0.35);
 	vec3 sand = texture(sand_tex, uv / 6.0).rgb * vec3(1.02, 0.98, 0.9);
 	vec3 paved = texture(paved_tex, uv / 4.0).rgb * 0.72;
 	vec3 asph = texture(asphalt_tex, uv / 8.0).rgb;

@@ -9,8 +9,8 @@ void vertex() {
 	VERTEX.z += cos(TIME * 1.7 + o.z * 0.5) * 0.08 * UV.y;
 }
 void fragment() {
-	vec3 base = vec3(0.16, 0.38, 0.1);
-	vec3 tip = vec3(0.55, 0.82, 0.3);
+	vec3 base = vec3(0.12, 0.19, 0.07);
+	vec3 tip = vec3(0.45, 0.48, 0.24);
 	ALBEDO = mix(base, tip, tipv);
 	ROUGHNESS = 0.8;
 	BACKLIGHT = vec3(0.3, 0.45, 0.15) * tipv;
