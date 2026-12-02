@@ -303,7 +303,7 @@ const SWAMP_POOLS=[];for(const w of SWAMPS)for(let k=0;k<12;k++){const a=Math.ra
 const inSwampWater=(x,z)=>{for(const p of SWAMP_POOLS){const dx=x-p.x,dz=z-p.z;if(dx*dx+dz*dz<p.r*p.r)return true;}return false;};
 const swampFactor=(x,z)=>{let f=0;for(const w of SWAMPS)f=Math.max(f,1-clamp((Math.hypot(x-w.x,z-w.z)-w.r*0.6)/(w.r*0.7),0,1));return f;};
 const HOODS=[{name:'Heron Point',x:-960,z:-40,hs:115,ax:'x'},{name:'Cypress Park',x:-960,z:-840,hs:110,ax:'z'},{name:'Bayview Estates',x:-250,z:-1000,hs:130,ax:'x'},{name:'Lakewood',x:-300,z:1250,hs:130,ax:'z'},{name:'Willow Creek',x:-2050,z:-300,hs:130,ax:'z'}];HOODS.forEach(h=>{h.walks=[];});
-var ROBH_SRC=[],BENCHES=[],GAS_SPOTS=[],MTN_LIST=[],TREE_MATS={},MTN_MESHES=[];const HOOD_STREETS=[];const SFLATS={x0:-650,x1:-350,z0:192,z1:430,xs:[-560,-440],zs:[250,345]},SF_WALKS=[],LIFE_SPOTS=[],JOB_YARDS=[],JOBS={crane:null};const SPEEDWAY={x:-1100,z:760,A:130,R:80},STADIUM={x:0,z:600},HOME={x:-890,z:27,yaw:Math.PI};const SPRAWL={cells:new Map(),CS:160,chunks:[]};const CITIES=[{name:'Port Coral',x0:600,x1:1260,z0:-1320,z1:-700,core:[930,-1010],coreR:420,maxH:150,minH:14,style:'glass',spire:true,sign:['#0b3d5c','#ffffff'],gate:[702,-716,0]},{name:'Bay Harbor',x0:980,x1:1500,z0:-330,z1:330,core:[1200,0],coreR:380,maxH:70,minH:10,style:'stone',sign:['#c1121f','#ffffff'],gate:[996,-138,-Math.PI/2]}];
+var ROBH_SRC=[],BENCHES=[],GAS_SPOTS=[],MTN_LIST=[],TREE_MATS={},MTN_MESHES=[],INTX={};const HOOD_STREETS=[];const SFLATS={x0:-650,x1:-350,z0:192,z1:430,xs:[-560,-440],zs:[250,345]},SF_WALKS=[],LIFE_SPOTS=[],JOB_YARDS=[],JOBS={crane:null};const SPEEDWAY={x:-1100,z:760,A:130,R:80},STADIUM={x:0,z:600},HOME={x:-890,z:27,yaw:Math.PI};const SPRAWL={cells:new Map(),CS:160,chunks:[]};const CITIES=[{name:'Port Coral',x0:600,x1:1260,z0:-1320,z1:-700,core:[930,-1010],coreR:420,maxH:150,minH:14,style:'glass',spire:true,sign:['#0b3d5c','#ffffff'],gate:[702,-716,0]},{name:'Bay Harbor',x0:980,x1:1500,z0:-330,z1:330,core:[1200,0],coreR:380,maxH:70,minH:10,style:'stone',sign:['#c1121f','#ffffff'],gate:[996,-138,-Math.PI/2]}];
 const inCity=(x,z,pad)=>CITIES.find(c=>x>c.x0-(pad||0)&&x<c.x1+(pad||0)&&z>c.z0-(pad||0)&&z<c.z1+(pad||0));const inSprawl=(x,z)=>SPRAWL.cells.has(Math.floor(x/160)+','+Math.floor(z/160));const inHood=(x,z,pad)=>HOODS.some(h=>Math.abs(x-h.x)<h.hs+(pad||0)&&Math.abs(z-h.z)<h.hs+(pad||0));
 const FORESTS=[{x:-1150,z:-1350,r:210},{x:-2150,z:300,r:150}];
 const CHUNKED=[];
@@ -4290,8 +4290,8 @@ function lobbySetup(){const glassD=new THREE.MeshStandardMaterial({color:0x2a3b4
   // the lobby room itself (one shared interior, deep below the map)
   const Y=LOBBY.Y,g=new THREE.Group();g.position.set(0,Y,0);scene.add(g);g.visible=false;LOBBY.room=g;const L=c=>new THREE.MeshLambertMaterial({color:c});
   const marble=canvasTex(256,256,(c,w,h)=>{for(let i=0;i<4;i++)for(let j=0;j<4;j++){c.fillStyle=(i+j)%2?'#e9e4da':'#d4ccbd';c.fillRect(i*64,j*64,64,64);}c.strokeStyle='rgba(120,110,100,0.25)';for(let k=0;k<30;k++){c.beginPath();c.moveTo(Math.random()*w,Math.random()*h);c.bezierCurveTo(Math.random()*w,Math.random()*h,Math.random()*w,Math.random()*h,Math.random()*w,Math.random()*h);c.stroke();}});
-  marble.wrapS=marble.wrapT=THREE.RepeatWrapping;marble.repeat.set(4,3);const fl=new THREE.Mesh(new THREE.PlaneGeometry(26,18),new THREE.MeshPhongMaterial({map:marble,shininess:60,specular:0x444444}));fl.rotation.x=-Math.PI/2;g.add(fl);
-  const wallM=L(0xe6e0d4),box=(w,h,d,x,y,z,m)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.receiveShadow=true;g.add(b);return b;};
+  marble.wrapS=marble.wrapT=THREE.RepeatWrapping;marble.repeat.set(4,3);LOBBY.marbleTex=marble;const fl=new THREE.Mesh(new THREE.PlaneGeometry(26,18),new THREE.MeshPhongMaterial({map:marble,shininess:60,specular:0x444444}));fl.rotation.x=-Math.PI/2;g.add(fl);
+  const wallM=L(0xe6e0d4);LOBBY.wallM=wallM;const box=(w,h,d,x,y,z,m)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.receiveShadow=true;g.add(b);return b;};
   box(26,6,0.3,0,3,-9,wallM);box(0.3,6,18,-13,3,0,wallM);box(0.3,6,18,13,3,0,wallM);box(26,0.3,18,0,6,0,L(0xf2efe8));
   for(let x=-10;x<=10;x+=5)for(const z of [-5,0,5]){const p=new THREE.Mesh(new THREE.PlaneGeometry(2.4,0.6),new THREE.MeshBasicMaterial({color:0xfff6e0}));p.rotation.x=Math.PI/2;p.position.set(x,5.84,z);g.add(p);}
   box(10.5,6,0.2,-7.75,3,9,glassD);box(10.5,6,0.2,7.75,3,9,glassD);LOBBY.inner=[box(2.4,3.2,0.08,-1.25,1.6,9,glassD),box(2.4,3.2,0.08,1.25,1.6,9,glassD)];box(5.2,2.8,0.2,0,4.6,9,glassD);
@@ -4344,6 +4344,7 @@ function hrDoorNear(x,z,r){if(!HR.doors)hrBuildDoors();const cx=Math.floor(x/32)
 function hrRoom(){if(HR.room)return;const Y=HR.Y,g=new THREE.Group();g.position.set(0,Y,0);g.visible=false;scene.add(g);HR.room=g;const up=new THREE.Group();g.add(up);HR.up=up;const L=c=>new THREE.MeshLambertMaterial({color:c});
   const W=9,D=6,H2=HR_UP+3.0;const wood=canvasTex(256,256,(c,w,h)=>{for(let y=0;y<h;y+=16){c.fillStyle=`rgb(${140+Math.random()*30|0},${98+Math.random()*20|0},${60+Math.random()*15|0})`;c.fillRect(0,y,w,15);c.fillStyle='rgba(0,0,0,0.25)';c.fillRect(0,y+15,w,1);}});wood.wrapS=wood.wrapT=THREE.RepeatWrapping;wood.repeat.set(5,3);
   const floorM=new THREE.MeshLambertMaterial({map:wood}),carpet=L(0xb7a99a),wallM=L(0xeee6d8),ceilM=L(0xf6f3ee);
+  if(INTX.parquet){const t=INTX.parquet.clone();t.needsUpdate=true;t.repeat.set(5,3.5);floorM.map=t;}if(INTX.carpet)carpet.map=INTX.carpet;if(INTX.plaster){wallM.map=INTX.plaster;ceilM.map=INTX.plaster;}  // part 10: Godot interior surfaces
   const plane=(w,h,x,y,z,ry,m,par)=>{const p=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m||wallM);p.position.set(x,y,z);p.rotation.y=ry;(par||g).add(p);return p;};
   const flat=(x0,x1,z0,z1,y,m,down,par)=>{const p=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,z1-z0),m);p.rotation.x=down?Math.PI/2:-Math.PI/2;p.position.set((x0+x1)/2,y,(z0+z1)/2);(par||g).add(p);return p;};
   const box=(w,h,d,x,y,z,m,par)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),typeof m==='number'?L(m):m);b.position.set(x,y,z);(par||g).add(b);return b;};
@@ -4917,6 +4918,9 @@ function surfLoad(){const base='models/tex/',TL=new THREE.TextureLoader(),an=Mat
   TL.load(base+'rock.jpg',t=>{const P=TREE_MATS.rock;if(!P)return;const r=t.clone();r.needsUpdate=true;P.map=r;P.color.setHex(0xd8d2c8);P.needsUpdate=true;});
   // part 9: Godot cumulus clouds on the sky dome
   TL.load(base+'clouds.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;skyU.uCloudTex.value=t;skyU.uHasCT.value=1;});
+  // part 10: interiors (break-in houses pick these up when their room is built; the lobby is updated in place)
+  for(const n of ['parquet','plaster','carpet'])TL.load(base+n+'.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=an;if(n==='plaster')t.repeat.set(6,2);if(n==='carpet')t.repeat.set(3,3);INTX[n]=t;if(n==='plaster'&&LOBBY.wallM){LOBBY.wallM.map=t;LOBBY.wallM.needsUpdate=true;}});
+  img('marble.jpg',i=>{if(LOBBY.marbleTex){LOBBY.marbleTex.image=i;LOBBY.marbleTex.anisotropy=an;LOBBY.marbleTex.needsUpdate=true;}});
   TL.load(base+'water_n.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;OCEAN_MAT.uniforms.uWaterN.value=t;OCEAN_MAT.uniforms.uHasN.value=1;});
   for(const n of ['brick','cobble'])TL.load(base+n+'.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=an;SURF[n]=t;surfPavers();});
   for(const n of ['brick_n','cobble_n'])TL.load(base+n+'.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;SURF.n[n]=t;surfPavers();});
