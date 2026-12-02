@@ -206,10 +206,10 @@ const GFX={speed:0,cloud:0.3,rain:0,wet:0,weather:'clear',weatherT:260};
 const WET_MATS=[],ENV_MATS=[];const envMat=(m,ei)=>{m.envMap=ENV;m.userData.ei=ei;m.envMapIntensity=ei;ENV_MATS.push(m);return m;};
 const wetMat=m=>{const n=new THREE.MeshStandardMaterial({color:m.color,map:m.map||null,roughness:0.92,metalness:0});n.userData.base=n.color.clone();WET_MATS.push(n);envMat(n,0.7);return n;};
 scene.background=null;
-const skyU={uZenith:{value:new THREE.Color(0x6f8fa8)},uHorizon:{value:new THREE.Color(0xc9c2b0)},uSunCol:{value:new THREE.Color(0xffe2b0)},uSunDir:{value:new THREE.Vector3(0.5,0.4,0.3)},uCloud:{value:0.72},uTime:{value:0},uNight:{value:0}};
+const skyU={uZenith:{value:new THREE.Color(0x6f8fa8)},uHorizon:{value:new THREE.Color(0xc9c2b0)},uSunCol:{value:new THREE.Color(0xffe2b0)},uSunDir:{value:new THREE.Vector3(0.5,0.4,0.3)},uCloud:{value:0.72},uTime:{value:0},uNight:{value:0},uCloudTex:{value:null},uHasCT:{value:0}};
 const skyDome=new THREE.Mesh(new THREE.SphereGeometry(1200,32,16),new THREE.ShaderMaterial({uniforms:skyU,side:THREE.BackSide,depthWrite:false,
   vertexShader:'varying vec3 vDir;void main(){vDir=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-  fragmentShader:`uniform vec3 uZenith,uHorizon,uSunCol,uSunDir;uniform float uCloud,uTime,uNight;varying vec3 vDir;
+  fragmentShader:`uniform vec3 uZenith,uHorizon,uSunCol,uSunDir;uniform float uCloud,uTime,uNight,uHasCT;uniform sampler2D uCloudTex;varying vec3 vDir;
   float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
   float fbm(vec2 p){float v=0.0,a=0.5;for(int i=0;i<5;i++){v+=a*noise(p);p*=2.03;a*=0.5;}return v;}
@@ -218,8 +218,10 @@ const skyDome=new THREE.Mesh(new THREE.SphereGeometry(1200,32,16),new THREE.Shad
     float sd=max(dot(d,normalize(uSunDir)),0.0);
     col+=uSunCol*(pow(sd,700.0)*3.0+pow(sd,10.0)*0.22)*(1.0-uCloud*0.75)*(1.0-uNight);
     vec2 cp=d.xz/(d.y+0.12)*1.4+vec2(uTime*0.006,uTime*0.002);
-    float c=fbm(cp);float cov=smoothstep(1.0-uCloud-0.2,1.0-uCloud+0.3,c)*smoothstep(0.0,0.12,d.y);
-    vec3 cc=mix(uHorizon,vec3(0.86,0.85,0.82)*(1.0-uNight*0.88),0.45)*(0.7+0.4*c);
+    float c=fbm(cp);float lit=0.75+0.3*c;
+    if(uHasCT>0.5){vec4 t1=texture2D(uCloudTex,cp*0.16);vec4 t2=texture2D(uCloudTex,cp*0.055+vec2(0.37,0.11)+vec2(uTime*0.0007,0.0));c=clamp(t1.r*0.62+t2.r*0.7,0.0,1.0)+0.12;lit=mix(t2.g,t1.g,0.55);}
+    float cov=smoothstep(1.0-uCloud-0.2,1.0-uCloud+0.3,c)*smoothstep(0.0,0.12,d.y);
+    vec3 cc=mix(uHorizon,vec3(0.9,0.89,0.86)*(1.0-uNight*0.88),0.45)*(0.58+0.55*lit);
     cc=mix(cc,uSunCol*(1.0-uNight),pow(sd,5.0)*0.35);
     col=mix(col,cc,cov*0.92);
     gl_FragColor=vec4(col,1.0);}`}));
@@ -4913,6 +4915,8 @@ function surfLoad(){const base='models/tex/',TL=new THREE.TextureLoader(),an=Mat
   TL.load(base+'pine.png',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,1);for(const [k,c] of [['pineA',0xf2f6f0],['pineB',0xffffff]]){const P=TREE_MATS[k];if(!P)continue;P.map=t;P.color.setHex(c);P.alphaTest=0.5;P.side=THREE.DoubleSide;P.needsUpdate=true;}});
   TL.load(base+'leaves_tint.png',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,2);for(const k of ['oak','bush']){const P=TREE_MATS[k];if(!P)continue;P.map=t;P.alphaTest=0.4;P.side=THREE.DoubleSide;P.needsUpdate=true;}});
   TL.load(base+'rock.jpg',t=>{const P=TREE_MATS.rock;if(!P)return;const r=t.clone();r.needsUpdate=true;P.map=r;P.color.setHex(0xd8d2c8);P.needsUpdate=true;});
+  // part 9: Godot cumulus clouds on the sky dome
+  TL.load(base+'clouds.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;skyU.uCloudTex.value=t;skyU.uHasCT.value=1;});
   TL.load(base+'water_n.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;OCEAN_MAT.uniforms.uWaterN.value=t;OCEAN_MAT.uniforms.uHasN.value=1;});
   for(const n of ['brick','cobble'])TL.load(base+n+'.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=an;SURF[n]=t;surfPavers();});
   for(const n of ['brick_n','cobble_n'])TL.load(base+n+'.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;SURF.n[n]=t;surfPavers();});

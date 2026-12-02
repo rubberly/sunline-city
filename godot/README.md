@@ -17,3 +17,4 @@ Run a generator (from the repo root):
 | 7. Cars | `gen_car.gd` | `models/tex/tire_tread{,_n}.jpg` (wraps the tyre), `tire_wall{,_n}.jpg` (round sidewall), `plate.jpg` (plate background; the game prints 16 different plates on it) |
 | 8. Forests | `gen_plants.gd` (pine, leaves_tint) | `models/tex/pine.png` (needles, ragged see-through lower edge), `leaves_tint.png` (bright leaves tinted by per-tree colours) |
 | Terrain | built in the game (`terrainH`) | 16 m height grid: rolling hills + terraced cliff bands in open countryside; flat in cities, towns, farms, swamps, beaches and along roads |
+| 9. Clouds | `gen_clouds.gd` | `models/tex/clouds.jpg` (R = billowy density, G = lighting: dark bellies, bright edges, self-shadow) |
