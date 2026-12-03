@@ -1173,6 +1173,8 @@ const MARINAS=[];const lm2=c=>new THREE.MeshLambertMaterial({color:c});
 
   // ---------- rolling hills + terraced cliffs across the open countryside (stylized, Fortnite-like); cities, roads, towns, farms, swamps and beaches stay flat ----------
   {const C=16,x0=BOUNDS.x0,z0=BOUNDS.z0,NX=Math.ceil((BOUNDS.x1-x0)/C)+1,NZ=Math.ceil((BOUNDS.z1-z0)/C)+1,N=NX*NZ;
+   // the same eroded terrain as the Godot version (godot-game/tools/gen_terrain.gd -> models/terrain16.bin, 8 m grid, height*20), roads follow its road profiles
+   const T16D=(()=>{try{const q=new XMLHttpRequest();q.open('GET','models/terrain16.bin',false);q.overrideMimeType('text/plain; charset=x-user-defined');q.send();if(q.status!==200&&q.status!==0)return null;const t=q.responseText,n=t.length>>1;if(n<1000)return null;const a=new Uint16Array(n);for(let i=0;i<n;i++)a[i]=(t.charCodeAt(2*i)&255)|((t.charCodeAt(2*i+1)&255)<<8);return a;}catch(e){return null;}})();const T16_OK=()=>!!T16D;
    const free=new Uint8Array(N);
    for(let j=0;j<NZ;j++)for(let i=0;i<NX;i++){const x=x0+i*C,z=z0+j*C;let ok=landSDF(x,z)<-55&&!inSprawl(x,z)&&!inCity(x,z,60)&&!inSwamp(x,z,30)&&!inFarm(x,z,30)&&!nearTown(x,z,50)&&!inHood(x,z,50);
      if(ok&&Math.abs(x-SPEEDWAY.x)<SPEEDWAY.A+SPEEDWAY.R+90&&Math.abs(z-SPEEDWAY.z)<SPEEDWAY.R+95)ok=false;if(ok&&Math.abs(x-STADIUM.x)<200&&Math.abs(z-STADIUM.z)<140)ok=false;
@@ -1180,7 +1182,7 @@ const MARINAS=[];const lm2=c=>new THREE.MeshLambertMaterial({color:c});
    // roads and highways stay flat: stamp a corridor along every segment
    const stamp=(ax,az,bx,bz,r)=>{const L=Math.hypot(bx-ax,bz-az),n=Math.max(1,Math.ceil(L/8)),rc=Math.ceil(r/C);for(let k=0;k<=n;k++){const x=ax+(bx-ax)*k/n,z=az+(bz-az)*k/n,ci=Math.round((x-x0)/C),cj=Math.round((z-z0)/C);
        for(let dj=-rc;dj<=rc;dj++)for(let di=-rc;di<=rc;di++){const ii=ci+di,jj=cj+dj;if(ii>=0&&jj>=0&&ii<NX&&jj<NZ)free[jj*NX+ii]=0;}}};
-   for(const pl of ROADS2)for(let k=0;k+1<pl.length;k++)stamp(pl[k][0],pl[k][1],pl[k+1][0],pl[k+1][1],18);
+   if(!T16_OK())for(const pl of ROADS2)for(let k=0;k+1<pl.length;k++)stamp(pl[k][0],pl[k][1],pl[k+1][0],pl[k+1][1],18);
    for(const s of SEGS)stamp(s.ax,s.az,s.bx,s.bz,(s.hw||8)+16);
    // distance (in cells) from anything flat, so hills fade in gently
    const D=new Float32Array(N);for(let k=0;k<N;k++)D[k]=free[k]?1e9:0;
@@ -1190,8 +1192,8 @@ const MARINAS=[];const lm2=c=>new THREE.MeshLambertMaterial({color:c});
    const hsh=(a,b)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);};
    const vn=(x,z)=>{const xi=Math.floor(x),zi=Math.floor(z),xf=x-xi,zf=z-zi,u=xf*xf*(3-2*xf),v=zf*zf*(3-2*zf);const a=hsh(xi,zi),b=hsh(xi+1,zi),c=hsh(xi,zi+1),d=hsh(xi+1,zi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v;};
    const fbm=(x,z)=>{let s=0,a=0.5,f=1;for(let o=0;o<5;o++){s+=a*vn(x*f,z*f);f*=2.03;a*=0.5;}return s/0.97;};
-   // the same eroded terrain as the Godot version (godot-game/tools/gen_terrain.gd -> models/terrain16.bin, 8 m grid, height*20)
-   const T16=(()=>{try{const q=new XMLHttpRequest();q.open('GET','models/terrain16.bin',false);q.overrideMimeType('text/plain; charset=x-user-defined');q.send();if(q.status!==200&&q.status!==0)return null;const t=q.responseText,n=t.length>>1;if(n<1000)return null;const a=new Uint16Array(n);for(let i=0;i<n;i++)a[i]=(t.charCodeAt(2*i)&255)|((t.charCodeAt(2*i+1)&255)<<8);return a;}catch(e){return null;}})();
+   // (terrain16.bin is loaded above, before the flat mask)
+   const T16=T16D;
    const G16={x0:BOUNDS.x0-200,z0:BOUNDS.z0-200,NX:579,NZ:539},t16=(x,z)=>{const fx=(x-G16.x0)/8,fz=(z-G16.z0)/8,i=Math.floor(fx),j=Math.floor(fz);if(i<0||j<0||i>=G16.NX-1||j>=G16.NZ-1)return 0;const u=fx-i,v=fz-j,k=j*G16.NX+i,A=T16;return((A[k]*(1-u)+A[k+1]*u)*(1-v)+(A[k+G16.NX]*(1-u)+A[k+G16.NX+1]*u)*v)/20;};
    TER_SRC=T16?'godot':'noise';
    const H=new Float32Array(N);
@@ -1199,7 +1201,14 @@ const MARINAS=[];const lm2=c=>new THREE.MeshLambertMaterial({color:c});
      let h=T16?t16(x,z):Math.pow(Math.max(0,fbm(x/420+3.7,z/420-1.3)-0.2)/0.8,1.25)*44+fbm(x/90,z/90)*4;
      if(!T16&&h>7){const t=h/7.5,f=t-Math.floor(t),st=(Math.floor(t)+(f<0.6?f*0.25/0.6:0.25+0.75*((f-0.6)/0.4)**0.6))*7.5;h=h*0.35+st*0.65;}   // terraces: flat-ish steps, steep risers
      const m=Math.min(1,D[k]/4),ease=m*m*(3-2*m);H[k]=h*ease;}
+   // GTA-style road grades: where a road climbs out of a flat town into the hills, cut the hill so the road never exceeds ~16% (steep like hilly real towns)
+   if(T16){const hb=(x,z)=>{const fx=(x-x0)/C,fz=(z-z0)/C,i=Math.floor(fx),j=Math.floor(fz);if(i<0||j<0||i>=NX-1||j>=NZ-1)return 0;const u=fx-i,v=fz-j,k=j*NX+i;return(H[k]*(1-u)+H[k+1]*u)*(1-v)+(H[k+NX]*(1-u)+H[k+NX+1]*u)*v;};
+     for(let pass=0;pass<2;pass++)for(const pl of ROADS2){const P=[];for(let k=0;k+1<pl.length;k++){const [ax,az]=pl[k],[bx,bz]=pl[k+1],L=Math.hypot(bx-ax,bz-az),n=Math.max(1,Math.ceil(L/4));for(let q=(k?1:0);q<=n;q++){const x=ax+(bx-ax)*q/n,z=az+(bz-az)*q/n;P.push([x,z,hb(x,z),P.length?Math.hypot(x-P[P.length-1][0],z-P[P.length-1][1]):0]);}}
+       if(P.length<3)continue;const pr=P.map(p=>p[2]),g=0.16;for(let i=1;i<P.length;i++)pr[i]=Math.min(pr[i],pr[i-1]+g*P[i][3]);for(let i=P.length-2;i>=0;i--)pr[i]=Math.min(pr[i],pr[i+1]+g*P[i+1][3]);
+       for(let i=0;i<P.length;i++){if(P[i][2]-pr[i]<0.05)continue;const [x,z]=P[i],ci=Math.round((x-x0)/C),cj=Math.round((z-z0)/C);
+         for(let dj=-2;dj<=2;dj++)for(let di=-2;di<=2;di++){const ii=ci+di,jj=cj+dj;if(ii<0||jj<0||ii>=NX||jj>=NZ)continue;const k=jj*NX+ii;if(!D[k])continue;const d=Math.hypot(x0+ii*C-x,z0+jj*C-z),w=d<14?1:d<34?1-(d-14)/20:0;if(w>0)H[k]=Math.min(H[k],pr[i]+(H[k]-pr[i])*(1-w));}}}}
    TER={C,x0,z0,NX,NZ,H};
+   TER.roadsLater=true;
    // the visible terrain: tiles of 32x32 cells, only where there is height
    const ny=new Float32Array(N);const hAt=(i,j)=>H[Math.min(NZ-1,Math.max(0,j))*NX+Math.min(NX-1,Math.max(0,i))];
    const grassC=[[0.3,0.4,0.16],[0.35,0.43,0.18],[0.41,0.45,0.21]],cliffA=[0.62,0.58,0.52],cliffB=[0.5,0.47,0.42];
@@ -1215,7 +1224,15 @@ const MARINAS=[];const lm2=c=>new THREE.MeshLambertMaterial({color:c});
        col[v*3]=r;col[v*3+1]=gg;col[v*3+2]=b;uv[v*2]=(x0+gi*C)/24;uv[v*2+1]=(z0+gj*C)/24;}
      for(let j=0;j<jw;j++)for(let i=0;i<iw;i++){const a=j*vw+i,b=a+1,c=a+vw,d=c+1;const ha=pos[a*3+1],hb=pos[b*3+1],hc=pos[c*3+1],hd=pos[d*3+1];if(ha<=0.05&&hb<=0.05&&hc<=0.05&&hd<=0.05)continue;idx.push(a,c,b,b,c,d);}
      if(!idx.length)continue;const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));geo.setIndex(idx);geo.computeBoundingSphere();
-     const me=new THREE.Mesh(geo,mat);me.receiveShadow=true;me.userData.chunked=true;scene.add(me);TER.meshes.push(me);}}
+     const me=new THREE.Mesh(geo,mat);me.receiveShadow=true;me.userData.chunked=true;scene.add(me);TER.meshes.push(me);}
+   // GTA-style road shapes: countryside roads that leave flat ground get a draped asphalt surface that rides over the hills
+   if(T16D){const rm=roadMat({style:'street'}),reg=ROAD_MATS[ROAD_MATS.length-1],tx=rm.map.clone();tx.needsUpdate=true;tx.wrapT=THREE.RepeatWrapping;tx.repeat.set(1,1);rm.map=tx;reg.tex=tx;
+     rm.polygonOffset=true;rm.polygonOffsetFactor=-3;rm.polygonOffsetUnits=-6;const pos=[],uv=[],idx=[];let segs=0;const RMASK=new Set();TER.rmask=RMASK;
+     for(const pl of ROADS2)for(let k=0;k+1<pl.length;k++){const [ax,az]=pl[k],[bx,bz]=pl[k+1],L=Math.hypot(bx-ax,bz-az);if(L<1)continue;const n=Math.max(1,Math.ceil(L/4)),ux=(bx-ax)/L,uz=(bz-az)/L,sx=-uz*4.6,sz=ux*4.6;
+       let raised=false;for(let q=0;q<=n;q++){if(terrainH(ax+ux*L*q/n,az+uz*L*q/n)>0.08){raised=true;break;}}if(!raised)continue;segs++;
+       const base=pos.length/3;for(let q=0;q<=n;q++){const x=ax+ux*L*q/n,z=az+uz*L*q/n;for(let dj=-2;dj<=2;dj++)for(let di=-2;di<=2;di++)RMASK.add((Math.floor(x/4)+di)+","+(Math.floor(z/4)+dj));const y=terrainH(x,z)+0.12,v=L*q/n/16;pos.push(x-sx,y,z-sz,x+sx,y,z+sz);uv.push(0,v,1,v);if(q<n){const a=base+q*2;idx.push(a,a+1,a+2,a+1,a+3,a+2);}}}
+     if(segs){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();g.computeBoundingSphere();
+       const m=new THREE.Mesh(g,rm);m.receiveShadow=true;m.userData.chunked=true;scene.add(m);TER.roadMesh=m;TER.roadSegs=segs;}}}
 
   const pines=[];
   for(let n=0;n<9000&&pines.length<1600;n++){const x=rand(LAND.cx-LAND.hx+60,-300),z=rand(-LAND.hz+60,LAND.hz-60),sd=landSDF(x,z);if(nearTown(x,z)||inFarm(x,z)||inSwamp(x,z,15)||inSprawl(x,z)||inSprawl(x+10,z)||inSprawl(x-10,z)||inSprawl(x,z+10)||inSprawl(x,z-10)||(Math.abs(x-SPEEDWAY.x)<SPEEDWAY.A+SPEEDWAY.R+60&&Math.abs(z-SPEEDWAY.z)<SPEEDWAY.R+70)||(Math.abs(x-STADIUM.x)<185&&Math.abs(z-STADIUM.z)<125))continue;
@@ -3402,7 +3419,7 @@ grassMat.onBeforeCompile=sh=>{sh.uniforms.uTime=GRASS_T;sh.vertexShader='uniform
 const grassIM=new THREE.InstancedMesh(grassGeo,grassMat,GRASS_N);grassIM.frustumCulled=false;grassIM.receiveShadow=true;
 {const w=new THREE.Color(1,1,1);for(let i=0;i<GRASS_N;i++)grassIM.setColorAt(i,w);}grassIM.count=0;scene.add(grassIM);
 let grassC={x:1e9,z:1e9};
-function grassY(x,z){const sd=landSDF(x,z);if(sd>-8)return -1;
+function grassY(x,z){const sd=landSDF(x,z);if(sd>-8)return -1;if(TER&&TER.rmask&&TER.rmask.has(Math.floor(x/4)+","+Math.floor(z/4)))return -1;
   if(Math.abs(x)<HALF+10&&Math.abs(z)<HALF+10){for(const r of parks)if(x>r.x0+3&&x<r.x1-3&&z>r.z0+3&&z<r.z1-3&&roofAt(x,z)===0)return 0.35;return -1;}
   if(x>HALF-10||(x>-470&&x<75&&z<-312)||nearTown(x,z,0)||inFarm(x,z,0))return -1;
   if((x<-312&&Math.abs(z-152)<9)||(x<-466&&Math.abs(z+152)<9)||(z>312&&Math.abs(x+152)<9))return -1;

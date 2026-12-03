@@ -25,6 +25,69 @@ func stamp_rect(obs: PackedByteArray, x: float, z: float, w: float, d: float, ya
 			var lx := px * cs - pz * sn; var lz := px * sn + pz * cs
 			if absf(lx) <= w * 0.5 + margin and absf(lz) <= d * 0.5 + margin: obs[j * NX + i] = 1
 
+func stamp_seg(obs: PackedByteArray, ax: float, az: float, bx: float, bz: float, r: float) -> void:
+	var L := Vector2(bx - ax, bz - az).length(); var n := maxi(1, int(ceil(L / 4.0))); var rc := int(ceil(r / C))
+	for s in range(n + 1):
+		var c := cell(lerpf(ax, bx, float(s) / n), lerpf(az, bz, float(s) / n))
+		for j in range(c.y - rc, c.y + rc + 1):
+			for i in range(c.x - rc, c.x + rc + 1):
+				if i >= 0 and j >= 0 and i < NX and j < NZ: obs[j * NX + i] = 1
+
+func blur(A: PackedFloat32Array, r: int) -> PackedFloat32Array:
+	var T := PackedFloat32Array(); T.resize(A.size()); var B := PackedFloat32Array(); B.resize(A.size())
+	for j in NZ:
+		var acc := 0.0; var cnt := 0
+		for i in range(-r, NX + r):
+			if i + r < NX: acc += A[j * NX + i + r]; cnt += 1
+			if i - r - 1 >= 0: acc -= A[j * NX + i - r - 1]; cnt -= 1
+			if i >= 0 and i < NX: T[j * NX + i] = acc / maxi(cnt, 1)
+	for i in NX:
+		var acc := 0.0; var cnt := 0
+		for j in range(-r, NZ + r):
+			if j + r < NZ: acc += T[(j + r) * NX + i]; cnt += 1
+			if j - r - 1 >= 0: acc -= T[(j - r - 1) * NX + i]; cnt -= 1
+			if j >= 0 and j < NZ: B[j * NX + i] = acc / maxi(cnt, 1)
+	return B
+
+# GTA-style road shapes: each countryside road gets a smooth driving profile (blurred land, smoothed along the road,
+# grade capped at 9%); within ~6 m of the road the ground takes the road height, then blends back to the hills (banks/cuts)
+func road_profiles(W: Dictionary, H: PackedFloat32Array, obs: PackedByteArray) -> void:
+	var Hs := blur(blur(H, 6), 6)
+	var bestW := PackedFloat32Array(); bestW.resize(H.size())
+	var bestH := PackedFloat32Array(); bestH.resize(H.size())
+	for pl in W.roads2:
+		var pts: Array = []
+		for q in range(pl.size() - 1):
+			var a := Vector2(pl[q][0], pl[q][1]); var b := Vector2(pl[q + 1][0], pl[q + 1][1]); var L := a.distance_to(b); var n := maxi(1, int(L / 4.0))
+			for s in range(n): pts.append(a.lerp(b, float(s) / n))
+		pts.append(Vector2(pl[pl.size() - 1][0], pl[pl.size() - 1][1]))
+		var hs := PackedFloat32Array(); hs.resize(pts.size())
+		for k in pts.size():
+			var c := cell(pts[k].x, pts[k].y)
+			hs[k] = Hs[clampi(c.y, 0, NZ - 1) * NX + clampi(c.x, 0, NX - 1)] if c.x >= 0 and c.y >= 0 and c.x < NX and c.y < NZ else 0.0
+		for _it in 3:   # smooth along the road
+			var tmp := hs.duplicate()
+			for k in hs.size():
+				var acc := 0.0; var cnt := 0
+				for o in range(-8, 9):
+					var kk := k + o
+					if kk >= 0 and kk < hs.size(): acc += tmp[kk]; cnt += 1
+				hs[k] = acc / cnt
+		for k in range(1, hs.size()): hs[k] = clampf(hs[k], hs[k - 1] - 0.36, hs[k - 1] + 0.36)       # max 9% grade (4 m steps)
+		for k in range(hs.size() - 2, -1, -1): hs[k] = clampf(hs[k], hs[k + 1] - 0.36, hs[k + 1] + 0.36)
+		for k in pts.size():
+			var p: Vector2 = pts[k]; var c := cell(p.x, p.y); var rc := 3
+			for j in range(c.y - rc, c.y + rc + 1):
+				for i in range(c.x - rc, c.x + rc + 1):
+					if i < 0 or j < 0 or i >= NX or j >= NZ: continue
+					var kk := j * NX + i
+					if obs[kk]: continue
+					var d := Vector2(X0 + i * C - p.x, Z0 + j * C - p.y).length()
+					var w := 1.0 - smoothstep(6.0, 22.0, d)
+					if w > bestW[kk]: bestW[kk] = w; bestH[kk] = hs[k]
+	for k in H.size():
+		if bestW[k] > 0.0: H[k] = lerpf(H[k], bestH[k], bestW[k])
+
 func dist(D: PackedFloat32Array) -> void:
 	for j in NZ:
 		for i in NX:
@@ -63,13 +126,9 @@ func _init() -> void:
 			var dense := absf(x) < half + 10 and absf(z) < half + 10
 			for c in W.cities:
 				if x > c.x0 - 10 and x < c.x1 + 10 and z > c.z0 - 10 and z < c.z1 + 10: dense = true
-			if (f & 1) == 0 or (f & 2) or dense: obs[k] = 1
-	# roads get a shoulder so the ground meets them flat
-	var road := obs.duplicate()
-	for j in range(1, NZ - 1):
-		for i in range(1, NX - 1):
-			var k := j * NX + i
-			if flags[k] & 2: obs[k - 1] = 1; obs[k + 1] = 1; obs[k - NX] = 1; obs[k + NX] = 1
+			if (f & 1) == 0 or dense: obs[k] = 1
+	# highways stay flat (their decks have fixed heights); countryside roads follow the hills (see road profiles below)
+	for s in W.hwy: stamp_seg(obs, s[0], s[1], s[3], s[4], float(s[6]) + 8.0)
 	for b in W.built: stamp_rect(obs, b[0], b[1], b[2], b[3], 0.0, 4.0)
 	for l in W.lots: stamp_rect(obs, l[1], l[2], l[4], l[5], l[3], 3.0)
 	for t in W.towers: stamp_rect(obs, t[0], t[1], t[2], t[3], t[5], 5.0)
@@ -152,6 +211,8 @@ func _init() -> void:
 			speed = sqrt(maxf(0.0, speed * speed + dh * -4.0))
 			water *= 0.98
 	print("erosion done ", (Time.get_ticks_msec() - t0) / 1000.0, " s")
+	road_profiles(W, H, obs)
+	print("road profiles done ", (Time.get_ticks_msec() - t0) / 1000.0, " s")
 	var out := PackedByteArray(); out.resize(n * 2)
 	var mx := 0.0; var open := 0
 	for k in n:
