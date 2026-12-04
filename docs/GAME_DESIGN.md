@@ -1,0 +1,156 @@
+# Sunline City: Game Design Plan (draft for approval)
+
+Status: **draft, waiting for approval**. Nothing in this plan has been built yet. Change anything you want and I'll build what we agree on.
+
+---
+
+## 1. The pitch
+
+**Sunline City** is an open-world crime-and-freedom game set on a sunny Gulf coast: a downtown, beach towns, swamps, the Keys and countryside hills. You can do almost anything you could do in real life. Underneath that is a story about a crew of five friends who get pulled into the city's underworld while trying to save the neighbourhood they grew up in.
+
+It plays in the browser with no install, single-player or online with friends.
+
+## 2. Design pillars
+
+Every feature should serve at least one of these:
+
+1. **Real-life freedom.** Walk, drive, fly, swim, work, rob, race, explore. Most things you'd expect to be able to do, you can.
+2. **Real-world feel.** Physics, light, terrain and people behave like the real world, as tuned in the latest updates.
+3. **A city that reacts.** People talk back, police respond to what you do, and your choices change your reputation and the neighbourhoods.
+4. **Play together.** Everything you can do alone, you can do with friends online.
+
+## 3. The setting (what already exists)
+
+| Area | What's there | Story role |
+|---|---|---|
+| Downtown & Coral Financial District | Towers, Meridian Bank, police, hospital | Where the antagonist's money lives |
+| Port Coral & Harbor Boardwalk | Second city, waterfront | The crew's home turf, under threat |
+| Neighbourhoods: Willow Creek, Lakewood, Heron Point, Cypress Park, Bayview Estates, Bay Harbor | Houses you can break into, people at home | Safehouses, side jobs |
+| Blackwater Swamp & Gator Bayou | Swamp, moonshine still, witch hut | Smuggling routes, hidden places |
+| Sunline Keys & Gull Island | Islands, Overseas Causeway, Key Sol Bar | Late-game hideout, boat missions |
+| Countryside hills | Roads over the hills, dirt jumps, trailers | Races, chases, stunts |
+| Lantern Court Mall, Speedway, Gators Stadium, airport | Landmarks | Mission set pieces |
+
+## 4. The cast
+
+### The crew (the 5 existing characters, all playable)
+
+You pick one as your lead, and the other four appear as crew in missions. Online, each friend plays one of them.
+
+| Character | Role | Strengths | Personality |
+|---|---|---|---|
+| **Josh** | Driver | Best car handling, fastest stunt bonus | Cocky, loyal, always the getaway man |
+| **Sophie** | Planner | Sees alarm systems, gets more from robberies | Calm, sharp, keeps the crew together |
+| **Remy** | Mechanic | Upgrades cars cheaper, repairs on the go | Quiet, grew up at Sable Salvage |
+| **Kate** | Runner | Sprint, climb, swim faster; best at chases on foot | Fearless, a former track star |
+| **Leonard** | Talker | Calms police (lower wanted level), better prices from vendors | Smooth, the oldest, knows everyone |
+
+Abilities are small bonuses. Any character can do everything.
+
+### Contacts (they already phone you in the game)
+
+- **Sal**: owner of Sable Salvage, the crew's mentor and fixer. Gives delivery and smuggling jobs.
+- **Tina**: street-racing promoter who sets up races and stunt challenges.
+- **Marco**: a gambler who bets you can't pull off crazy stunts.
+- **Det. Ruiz**: an honest detective who needs help and later becomes your inside source.
+- **Mom**: the crew's moral compass. Her errands are the gentle side jobs.
+
+### Antagonist (new)
+
+- **Victor Hale**: a developer buying up the Harbor Boardwalk to bulldoze it for luxury towers. He launders money through Meridian Bank and has police on his payroll.
+
+## 5. The story: "Save the Boardwalk"
+
+Three acts, about 15 main missions. Each act unlocks more of the map and more abilities.
+
+### Act 1: Small Time (Port Coral, the neighbourhoods)
+
+1. **Welcome Home**: tutorial. Drive, get Mom's groceries, meet the crew at the boardwalk.
+2. **Salvage Run**: Sal's first delivery, from Sable Salvage to the Key Sol Bar. Teaches driving and the map.
+3. **Eviction Notice**: Hale's men threaten the boardwalk shops. Your first chase.
+4. **House Call**: a house robbery that shows Hale bribed the city council. Teaches stealth and the robbery system.
+5. **Heat**: escape a 3-star police chase. Teaches the wanted system and hiding.
+
+### Act 2: Moving Up (Downtown, swamps, hills)
+
+6. **Swamp Route**: run smuggling boats through Blackwater Swamp for Sal.
+7. **Over the Top**: Tina's race across the hill roads, finishing with a jump over a broken overpass.
+8. **Inside Man**: protect Det. Ruiz's witness on the way from Gators Stadium to the station (the job exists already).
+9. **Mall Rat**: steal Hale's ledgers from his office at Lantern Court Mall.
+10. **Flight Plan**: fly the prop plane to photograph Hale's deal at the airport.
+11. **Betrayal**: a cop on Hale's payroll ambushes the crew, and one crew member is arrested. This is the turning point.
+
+### Act 3: The Big One (Coral Financial District, the Keys)
+
+12. **Jailbreak**: get your friend out during a prison transfer on the Gulf Freeway.
+13. **Hideout**: retreat to Gull Island and plan the job.
+14. **The Meridian Job**: a multi-stage bank heist. Each crew member has a role: driver, hacker, lookout, muscle, talker.
+15. **Last Stand at the Boardwalk**: expose Hale with his ledgers and the stolen money, then a final chase. The boardwalk is saved.
+
+After the story, free roam continues with everything unlocked. Free Play (B) stays available the whole time.
+
+## 6. Progression: what money is for
+
+Right now money piles up with nothing to spend it on. The plan:
+
+| Spend on | Examples | Effect |
+|---|---|---|
+| **Safehouses** | An apartment in each neighbourhood, a Keys beach house, a Gull Island hideout | Save point, respawn, change outfit, store cars |
+| **Businesses** | Taco stand, Sable Salvage share, Key Sol Bar, car wash | Passive income every in-game day, plus business side missions |
+| **Garage & cars** | Buy cars, or keep stolen ones in your garage | Cars you keep stay saved |
+| **Car upgrades** (Remy's garage) | Engine, tyres, brakes, suspension, nitrous | These change the real physics numbers: power, grip, braking |
+| **Outfits** | Clothing shops at the mall | The character looks change through Blender work |
+| **Skills** (grow by doing) | Driving, stamina, swimming, flying, shooting | Small, steady improvements |
+
+Prices should make the businesses worth buying after about 1–2 hours of play, and the Keys house a late-game goal.
+
+## 7. Activities (repeatable, outside the story)
+
+Already in the game: house robberies, store robberies, stunt jumps (4 overpasses, 12 trailers, ~9 dirt jumps), hidden places, jobs, vendors, the mall, flying, boats, races at the Speedway.
+
+To add:
+- **Street races** on the hill roads, organised by Tina with entry fees and betting.
+- **Stunt challenges**: jump X metres or land Y seconds of air time. Marco bets on it.
+- **Taxi / delivery / tow work**: honest money with a steady income.
+- **Bounty hunting**: Det. Ruiz's side line.
+- **Collectibles**: the 20+ hidden places, plus new ones such as photographs or graffiti tags.
+
+## 8. Police & reputation
+
+- Keep the 5-star wanted system. Stars rise with crimes and drop when you hide or break line of sight.
+- **Neighbourhood reputation (new):** helping locals (Mom's errands, stopping muggings) makes a neighbourhood friendly. People tip you off, and cops arrive slower there. Robbing your own neighbours makes them call the police faster.
+- Leonard's talker ability can talk a 1-star stop down to nothing.
+
+## 9. Online
+
+- Your crew online: friends join as the other characters.
+- Story missions can be played co-op, with each player taking a heist role.
+- Shared world features (time of day, police chases) already sync.
+
+## 10. Art & animation plan (needs Blender)
+
+| Priority | Work | Why |
+|---|---|---|
+| 1 | Motion-capture clips for the 5 characters: punch, kick, sit, wave, hands up, steal, climb, jump, fall, push | Replaces stiff code-driven arm and leg poses |
+| 2 | New car models (sedan, SUV, coupe, pickup, van, taxi, police) with opening doors | Cars are on screen the most |
+| 3 | Outfits and looks for the crew, and varied NPCs | Character identity, less crowd repetition |
+| 4 | Victor Hale, Sal, Tina, Marco and Ruiz as real characters | Needed for story cutscenes |
+| 5 | Pre-baked lighting on landmarks (boardwalk, mall, bank) | Big visual improvement at low cost |
+
+## 11. Build order (each step committed and deployed, like before)
+
+1. Approve this plan. Blender setup and a test export.
+2. Character animations (priority 1 above).
+3. Money sinks: safehouses, garage, car upgrades.
+4. Act 1 missions, one per update.
+5. New car models.
+6. Act 2, then Act 3, with Blender characters for the contacts and Hale.
+7. Online co-op for missions.
+
+## 12. Questions for you
+
+1. **Tone:** keep it lighthearted (like now), or grittier and more serious?
+2. **Lead character:** pick one in single-player and switch between all five, or stay with one?
+3. **Violence level:** fists and car chases only, or weapons too? (Weapons make bigger police battles but a more mature game.)
+4. **Antagonist:** is Victor Hale the developer the right villain, or do you have another idea?
+5. **Anything you want added or removed?**
