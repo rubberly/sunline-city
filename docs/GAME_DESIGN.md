@@ -1,6 +1,11 @@
 # Sunline City: Game Design Plan (draft for approval)
 
-Status: **draft, waiting for approval**. Nothing in this plan has been built yet. Change anything you want and I'll build what we agree on.
+Status: **approved direction (2026-12-04)**. Nothing in this plan has been built yet. Change anything you want and I'll build what we agree on.
+
+**Decisions made:**
+- **Tone:** lighthearted. Funny dialogue, over-the-top action, no gore.
+- **Characters:** you can switch between all five crew members at any time.
+- **Weapons:** yes. Guns and melee weapons, kept cartoon-clean: no blood, and people get knocked out rather than shown dying.
 
 ---
 
@@ -35,7 +40,10 @@ Every feature should serve at least one of these:
 
 ### The crew (the 5 existing characters, all playable)
 
-You pick one as your lead, and the other four appear as crew in missions. Online, each friend plays one of them.
+**Character switching.** Hold **Tab** to open a wheel of the five faces and pick one. The camera pulls up into the sky, flies across the city and drops down onto that character, mid-way through whatever they were doing: Josh washing his car, Kate jogging the beach, Leonard chatting at the Key Sol Bar. Each character keeps their own money, car, outfit and location. While you're away, the others live their own day around the city.
+- **In missions,** some jobs make you switch at key moments. For example, Sophie hacks the alarm while Josh waits in the getaway car, and you swap between them.
+- **Online,** each friend takes one crew member. You can only switch to characters nobody else is playing.
+- **Can't switch** during a police chase, or while in the air.
 
 | Character | Role | Strengths | Personality |
 |---|---|---|---|
@@ -115,6 +123,24 @@ To add:
 - **Bounty hunting**: Det. Ruiz's side line.
 - **Collectibles**: the 20+ hidden places, plus new ones such as photographs or graffiti tags.
 
+## 7b. Weapons (lighthearted)
+
+| Type | Weapons | Notes |
+|---|---|---|
+| Melee | Fists, baseball bat, golf club, pool cue | Knockdowns, no blood |
+| Handguns | Pistol, revolver | Starting weapons |
+| Automatic | SMG, assault rifle | Unlocked in Act 2 |
+| Shotgun | Pump shotgun | Short range, knocks people and bins over |
+| Fun / special | Paintball gun, stun gun, fireworks launcher | Non-lethal options that fit the tone |
+| Thrown | Smoke bomb, water balloon, flash-bang | Escapes and distractions |
+
+- **Buying:** a new original shop, *Gator Gear Sporting Goods*, with branches downtown and in Port Coral. Ammo is bought there too.
+- **Aiming:** right mouse to aim with an over-the-shoulder camera, left mouse to fire, and the mouse wheel or keys 1–6 to change weapon (Q stays the radio, Tab is for character switching). Shooting from cars is allowed but less accurate.
+- **Hit reactions:** people stumble, get knocked down and stay down (knocked out), or flee. Cars can be shot out (tyres, then smoke, then fire).
+- **Police respond to gunfire:** firing a gun immediately adds a star, and shooting police adds two.
+- **Shooting physics:** bullets travel in straight lines and hit whatever is in the way: cover works, windows break, and bins and props get knocked around once a physics engine is in.
+- **Lighthearted tone:** cartoon-style hit effects (sparks, puffs of dust), no gore. Defeated enemies are "knocked out" with stars around their heads.
+
 ## 8. Police & reputation
 
 - Keep the 5-star wanted system. Stars rise with crimes and drop when you hide or break line of sight.
@@ -140,17 +166,19 @@ To add:
 ## 11. Build order (each step committed and deployed, like before)
 
 1. Approve this plan. Blender setup and a test export.
-2. Character animations (priority 1 above).
-3. Money sinks: safehouses, garage, car upgrades.
-4. Act 1 missions, one per update.
-5. New car models.
-6. Act 2, then Act 3, with Blender characters for the contacts and Hale.
-7. Online co-op for missions.
+2. Character animations (priority 1 above), including aim, shoot, reload and knocked-out poses.
+3. Character switching between the five (Tab wheel, sky-camera transition, each keeps their own state).
+4. Weapons: Gator Gear shop, pistol and bat first, aiming, hit reactions, police response.
+5. Money sinks: safehouses, garage, car upgrades.
+6. Act 1 missions, one per update.
+7. New car models.
+8. Act 2, then Act 3, with Blender characters for the contacts and Hale.
+9. Online co-op for missions.
 
 ## 12. Questions for you
 
-1. **Tone:** keep it lighthearted (like now), or grittier and more serious?
-2. **Lead character:** pick one in single-player and switch between all five, or stay with one?
-3. **Violence level:** fists and car chases only, or weapons too? (Weapons make bigger police battles but a more mature game.)
-4. **Antagonist:** is Victor Hale the developer the right villain, or do you have another idea?
-5. **Anything you want added or removed?**
+Answered 2026-12-04: lighthearted tone, switch between all five, weapons included.
+
+Still open:
+1. **Antagonist:** is Victor Hale the developer the right villain, or do you have another idea?
+2. **Anything you want added or removed?**
