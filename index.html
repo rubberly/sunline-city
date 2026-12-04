@@ -2750,7 +2750,7 @@ addEventListener('keydown',e=>{if(!S.started)return;if(GAME_KEYS.includes(e.code
   switch(e.code){
     case 'KeyF':if(!tryChute())enterExit();break;
     case 'KeyE':if(player.inCar){const g=rlGasAction();if(g)g.act();else horn();}else interact();break;
-      case 'KeyB':freeToggle();break;case 'KeyG':rlWave();break;case 'KeyC':rlSit();break;case 'KeyY':rlTaxiMenu();break;
+      case 'KeyB':freeToggle();break;case 'KeyG':rlWave();break;case 'KeyC':rlSit();break;case 'KeyY':rlTaxiMenu();break;case 'KeyJ':stuntRetry();break;
       case 'Digit1':case 'Digit2':case 'Digit3':case 'Digit4':case 'Digit5':case 'Digit6':case 'Digit7':if(RL.taxi)rlTaxiGo(+e.code.slice(5)-1);break;
     case 'KeyR':punch();break;
     case 'KeyH':toggleLights();break;
@@ -5040,12 +5040,21 @@ function rampLand(p){const A=STUNT.air;if(!A||p!==player.inCar)return;STUNT.air=
 function updateStunts(rdt){const A=STUNT.air;if(A){A.t+=rdt*(S.slow||1);if(A.t>9||!player.inCar){STUNT.air=null;S.slow=1;}}else if(S.slow&&S.slow!==1)S.slow=1;
   STUNT.hintT-=rdt;if(STUNT.hintT<=0&&player.inCar){STUNT.hintT=2;const c=player.inCar;for(const r of STUNT.ramps){if(!r.stunt||STUNT.found[r.id])continue;const d=Math.hypot(r.x-c.x,r.z-c.z);if(d<90&&d>30&&!r.hinted){r.hinted=true;toast('Unique stunt jump ahead · hit the ramp fast');break;}}}}
 
+// J: back to the start of the test jump, stopped and lined up (repeat jumps quickly)
+function stuntRetry(){const P=STUNT.spawn;if(!P)return;STUNT.air=null;S.slow=1;const c=player.inCar;
+  if(c&&!c.boat&&!c.plane){c.x=P.x;c.z=P.z;c.h=P.h;c.vx=c.vz=0;c.s=0;c.vy=0;c.y=terrainH(P.x,P.z);c._ramp=null;c._gvy=0;player.x=c.x;player.z=c.z;camYaw=P.h+Math.PI;toast('Back at the stunt jump · floor it');}
+  else if(!player.inCar&&!S.entry){const k=spawnCar(P.x,P.z,P.h,'parked',false,'coupe');k.mode='player';k.s=0;player.inCar=k;player.x=k.x;player.z=k.z;player.human.g.visible=false;lookIdle=2;camYaw=P.h+Math.PI;toast('Back at the stunt jump · floor it');}}
+// spawn in a fast car lined up with a unique stunt jump (for testing the jump physics)
+function stuntSpawn(){try{const back=60;let best=null;for(const r of STUNT.ramps){if(!r.stunt)continue;const sx=r.ax-r.ux*back,sz=r.az-r.uz*back;if(!stuntClear(r.ax,r.az,-r.ux,-r.uz,4,back+6))continue;const d=Math.hypot(sx-HOME.x,sz-HOME.z);if(!best||d<best.d)best={r,sx,sz,d};}
+  if(!best)return false;const r=best.r,h=Math.atan2(r.ux,r.uz),c=spawnCar(best.sx,best.sz,h,'parked',false,'coupe');c.mode='player';c.s=0;c.vx=c.vz=0;player.inCar=c;player.x=c.x;player.z=c.z;player.h=h;player.human.g.visible=false;lookIdle=2;camYaw=h+Math.PI;STUNT.spawn={x:best.sx,z:best.sz,h,id:r.id};
+  toast('Stunt jump straight ahead · floor it (W) and hit the ramp · J = try again');return true;}catch(e){return false;}}
 function start(){
   S.started=true;mpInit();findsSetup();vendSetup();mallSetup();stuntSetup();setTimeout(surfLoad,2500);setTimeout(skyMapLoad,3500);setTimeout(carDetailLoad,3000);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
   {const fb=document.createElement('button');fb.id='freeBtn';fb.textContent='FREE PLAY (B)';fb.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:30;padding:5px 12px;border:0;border-radius:8px;background:rgba(45,211,111,.85);color:#062;font:700 12px Segoe UI,Arial,sans-serif;cursor:pointer';fb.addEventListener('click',e=>{e.stopPropagation();freeToggle();});document.body.appendChild(fb);}
   if(isTouch){$('touch').hidden=false;$('hint').hidden=true;}
   camYaw=player.h+Math.PI;
-  toast('Sunny Mart is right next to you · purple $ on the map = shops');
+  if(!stuntSpawn())toast('Sunny Mart is right next to you · purple $ on the map = shops');
+
   setTimeout(()=>toast('Click to look around · Esc for controls and map'),2800);
 }
 $('helpClose').addEventListener('click',()=>{setPause(false);lockMouse();});
