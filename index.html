@@ -375,21 +375,35 @@ function railPush(p,r){let need=null,best=1e9;
   for(const s of SEGS){const rx=p.x-s.ax,rz=p.z-s.az,t=(rx*s.ux+rz*s.uz)/s.L;if(t<-0.02||t>1.02)continue;const h=s.ay+(s.by-s.ay)*clamp(t,0,1);if(Math.abs(h-p.y)>2.5)continue;
     const lat=rx*s.uz-rz*s.ux,over=Math.abs(lat)-(s.hw-0.5-r);if(over<=0)return null;if(over<best&&Math.abs(lat)<s.hw+4){best=over;need={s,lat,over};}}
   if(!need)return null;const sg=Math.sign(need.lat)||1,nx=-sg*need.s.uz,nz=sg*need.s.ux;p.x+=nx*need.over;p.z+=nz*need.over;return{x:nx,z:nz};}
+// Real-world vertical physics: g = 9.81 m/s². On the ground a car rides the surface (its vertical speed is its velocity along the slope).
+// It leaves the ground only when the surface drops away faster than gravity can pull it down: ramp lips, hill crests, deck edges.
+// In the air only gravity acts; the nose drops because the front wheels leave the lip before the rear ones (rotation about the rear axle).
+function surfAt(p,d){if(d){const k=(d.s.by-d.s.ay)/d.s.L;return[d.h,d.s.ux*k,d.s.uz*k];}return[terrainH(p.x,p.z),(terrainH(p.x+1,p.z)-terrainH(p.x-1,p.z))/2,(terrainH(p.x,p.z+1)-terrainH(p.x,p.z-1))/2];}
 function vertical(p,dt){
-  if(p.y==null)p.y=0;
-  const d=deckAt(p.x,p.z,p.y,0.7,(p.vy||0)<-1?0.4:1.3);
-  if(d&&(p.vy||0)<=0.5){p.y=d.h;p.vy=0;p.deck=d;
-    if(p.h!=null){const f=Math.sin(p.h)*d.s.ux+Math.cos(p.h)*d.s.uz;p.pitch=lerp(p.pitch||0,(d.s.by-d.s.ay)/d.s.L*f,0.3);}
-    if(d.s.ramp){p._ramp=d.s;p._rampT=d.t;}else p._ramp=null;}
-  else{
-    if(p._ramp&&p._rampT>0.85&&p.vx!=null){const sp=Math.hypot(p.vx,p.vz),r=p._ramp,fw=Math.sin(p.h||0)*r.ux+Math.cos(p.h||0)*r.uz;if(sp>5&&fw>0.3){p.vy=sp*((r.by-r.ay)/r.L)*1.15+1.5;p.y+=0.05;if(typeof rampLaunch==='function')rampLaunch(p,r,sp);}}
-    p._ramp=null;p.deck=null;const gh=terrainH(p.x,p.z);
-    if(p.y-gh<0.35&&p.y>gh-3&&(p.vy||0)<=0.5){p._gvy=dt>0&&p._lgh!=null?(gh-p._lgh)/dt:0;p.y=gh;p.vy=0;if(typeof STUNT!=='undefined'&&STUNT.air&&p===player.inCar)rampLand(p);}
-    else{if((p._gvy||0)>3&&(p.vy||0)<=0.5&&p.y>gh){p.vy=Math.min(p._gvy,18);if(typeof rampLaunch==='function'&&p===player.inCar)rampLaunch(p,null,0);}p._gvy=0;
-      p.vy=(p.vy||0)-22*dt;p.y+=p.vy*dt;if(p.y<=gh){if(p.vy<-12&&p.hp!=null)p.hp-=(-p.vy-12)*3;p.y=gh;p.vy=0;if(typeof rampLand==='function')rampLand(p);}}
-    p._lgh=gh;
-    if(gh>0.05&&p.h!=null&&p.y<=gh+0.05){const fx=Math.sin(p.h),fz=Math.cos(p.h);p.pitch=lerp(p.pitch||0,(terrainH(p.x+fx*2,p.z+fz*2)-terrainH(p.x-fx*2,p.z-fz*2))/4,0.3);}else if(p.pitch)p.pitch*=0.95;}
-  return p.deck;}
+  if(p.y==null)p.y=0;const G=9.81,vy0=p.vy||0;
+  const d=deckAt(p.x,p.z,p.y,p.air?0.3:0.7,vy0<-1?Math.max(0.4,-vy0*dt*1.6):1.3);
+  const [sh,gx,gz]=surfAt(p,d),vxx=p.vx||0,vzz=p.vz||0,svy=vxx*gx+vzz*gz;
+  const fx=p.h!=null?Math.sin(p.h):0,fz=p.h!=null?Math.cos(p.h):1,slopeF=gx*fx+gz*fz;
+  const yb=p.y+vy0*dt-0.5*G*dt*dt;
+  if(!p.air){
+    if(dt>0&&p.vx!=null&&(sh<yb-0.25||(sh<yb&&vy0-svy>G*dt+1.5))){   // suspension can follow ~1.5 m/s of sudden drop; more than that and the wheels leave the ground
+
+      p.air=true;p.y=yb;p.vy=vy0-G*dt;p.pitchA=Math.atan(p.pitch||0);const sp=Math.hypot(vxx,vzz);
+      p.pitchW=-Math.min(0.7,7.6/Math.max(sp,6))*(vy0>1.5||p._ramp?1:0.4);p.deck=null;
+      if(p._ramp){if(typeof rampLaunch==='function')rampLaunch(p,p._ramp,sp);}else if(vy0>2.5&&typeof rampLaunch==='function')rampLaunch(p,null,sp);
+      p._ramp=null;return null;}
+    p.y=sh;p.vy=svy;p.deck=d||null;p._ramp=d&&d.s.ramp?d.s:null;
+    if(p.h!=null)p.pitch=lerp(p.pitch||0,slopeF,0.35);
+    return p.deck;}
+  p.vy=vy0-G*dt;
+  if(p.pitchW!=null){p.pitchA=clamp((p.pitchA||0)+p.pitchW*dt,-1.2,1.2);p.pitch=Math.tan(p.pitchA);}
+  if(yb<=sh){
+    const vn=-(p.vy-svy)/Math.sqrt(1+gx*gx+gz*gz);p.y=sh;p.vy=svy;p.air=false;p.deck=d||null;p._ramp=null;p.landImp=vn;
+    if(vn>9&&p.hp!=null)p.hp-=(vn-9)*6;
+    if(p.vx!=null&&vn>3){const k=1-Math.min(0.35,(vn-3)*0.025);p.vx*=k;p.vz*=k;p.bv=(p.bv||0)-Math.min(4,vn*0.25);if(p===player.inCar){S.shake=Math.max(S.shake,Math.min(0.9,vn/18));thud(Math.min(1,vn/14));}}
+    if(typeof rampLand==='function')rampLand(p);
+    return p.deck;}
+  p.y=yb;return null;}
 function hwyPoint(hw,d){d=clamp(d,0,hw.len);let s=hw.segs[hw.segs.length-1];for(const q of hw.segs){if(d<=q.start+q.L){s=q;break;}}
   const t=clamp((d-s.start)/s.L,0,1);return{x:s.ax+(s.bx-s.ax)*t,z:s.az+(s.bz-s.az)*t,y:s.ay+(s.by-s.ay)*t,ux:s.ux,uz:s.uz,slope:(s.by-s.ay)/s.L};}
 function inDeepWater(x,z){if(inIslandRect(x,z,0)||onKey(x,z,10)||inCity(x,z,8))return false;return landSDF(x,z)>16;}
@@ -2946,22 +2960,36 @@ function updatePlayerFoot(dt,inp){
   if(player.punchT>0){player.punchT-=dt;const t=1-player.punchT/0.35,ex=t<0.25?-(t/0.25):t<0.5?(t-0.25)/0.25:1-(t-0.5)/0.5,e=Math.max(0,ex),w=Math.max(0,-ex),hm=player.human;hm.shR.rotation.set(-0.5-1.15*e+0.35*w,0,0.1);hm.elR.rotation.x=-1.7*(1-e)-0.05;hm.chest.rotation.y=0.3*w-0.45*e;hm.shL.rotation.set(-0.9,0,-0.1);hm.elL.rotation.x=-1.9;}
   const hg=player.human.g;hg.position.set(player.x,player.y,player.z);hg.rotation.y=player.h;
 }
+// mass kg, engine power W, drag area Cd*A m², wheelbase m, top speed m/s (gearing/limiter), reverse top speed m/s
+const CAR_PHYS={sedan:{m:1500,P:150e3,CdA:0.66,WB:2.8,vt:58,vr:9},hatch:{m:1250,P:95e3,CdA:0.62,WB:2.55,vt:52,vr:9},suv:{m:2000,P:230e3,CdA:0.95,WB:2.9,vt:55,vr:9},
+  pickup:{m:2300,P:290e3,CdA:1.1,WB:3.6,vt:52,vr:9},van:{m:2100,P:140e3,CdA:1.05,WB:3.3,vt:45,vr:8},coupe:{m:1550,P:340e3,CdA:0.62,WB:2.7,vt:78,vr:9},
+  moto:{m:260,P:80e3,CdA:0.5,WB:1.45,vt:75,vr:3},police:{m:1800,P:280e3,CdA:0.7,WB:2.9,vt:67,vr:9}};
+function carPhys(c){return c.police?CAR_PHYS.police:CAR_PHYS[c.moto?'moto':c.kind==='taxi'?'sedan':c.kind]||CAR_PHYS.sedan;}
 function updatePlayerCar(dt,inp){
   const c=player.inCar;if(c.boat){updateBoat(c,dt,inp);return;}const fx=Math.sin(c.h),fz=Math.cos(c.h);
   let fs=c.vx*fx+c.vz*fz;let lx=c.vx-fx*fs,lz=c.vz-fz*fs;
-  const MAX=44,REV=12;const dead=S.deadT>0;
+  // real-world numbers per vehicle: mass, engine power, drag area, wheelbase, top speed; tyres give at most mu*g of grip (friction circle)
+  const PH=carPhys(c),dead=S.deadT>0,air=!!c.air,G=9.81,v=Math.abs(fs);
   const thr=dead?0:Math.max(0,inp.f),brk=dead?0:Math.max(0,-inp.f);
-  if(thr>0)fs+=(fs<-0.5?30:17*(1-fs/MAX))*thr*dt;
-  if(brk>0)fs-=(fs>0.5?30:9*(1+fs/REV))*brk*dt;
-  if(thr===0&&brk===0)fs*=Math.exp(-0.45*dt);
-  if(inp.brake)fs*=Math.exp(-1.4*dt);
+  const swamp=inSwampWater(c.x,c.z),mu=(c.moto?1.0:0.95)*(1-0.33*GFX.wet)*(swamp?0.45:1);
+  let aL=0;
+  if(!air){const drive=0.72*PH.P/Math.max(v,4)/PH.m,tract=mu*G*(PH.awd?1:0.55);
+    if(thr>0){if(fs<-0.5)aL+=mu*G*0.95*thr;else if(fs<PH.vt)aL+=Math.min(drive,tract)*thr;}
+    if(brk>0){if(fs>0.5)aL-=mu*G*0.95*brk;else if(fs>-PH.vr)aL-=Math.min(drive*0.45,tract)*brk;}
+    if(inp.brake)aL-=Math.sign(fs)*Math.min(Math.abs(fs)/Math.max(dt,1e-3),mu*G*0.5);
+    if(thr===0&&brk===0)aL-=Math.sign(fs)*0.55;
+    aL-=Math.sign(fs)*(0.013+(swamp?0.25:0))*G;
+    const sl=c.pitch||0;aL-=G*sl/Math.sqrt(1+sl*sl);}
+  aL-=0.5*1.225*PH.CdA*fs*Math.abs(fs)/PH.m;
+  {const f0=fs;fs+=aL*dt;if(!air&&thr===0&&brk===0&&Math.abs(fs)<1.2&&Math.abs(f0)<1.2)fs=0;}
+  if(swamp&&Math.abs(fs)>4&&Math.random()<0.6)emit(c.x+rand(-1,1),0.5,c.z+rand(-1,1),rand(-2,2),rand(1,3),rand(-2,2),0xb8c8b0,0.6,0.6,1.5);
   const steer=dead?0:-inp.s;
-  {const tr2=steer*clamp(fs/26,-1,1)*0.11,td=(brk>0&&fs>1?0.06:thr>0?-0.045:0)*clamp(Math.abs(fs)/8,0,1);c.rollV=(c.rollV||0)+((tr2-(c.roll||0))*110-(c.rollV||0)*13)*dt;c.roll=clamp((c.roll||0)+c.rollV*dt,-0.16,0.16);c.diveV=(c.diveV||0)+((td-(c.dive||0))*120-(c.diveV||0)*14)*dt;c.dive=clamp((c.dive||0)+c.diveV*dt,-0.09,0.09);}
-  const rate=2.0*(1-0.4*Math.min(1,Math.abs(fs)/MAX))*(inp.brake?1.5:1);
-  {const tgt=steer*rate*clamp(fs/7,-1,1),yg=(inp.brake?2.2:9)*(1-0.4*GFX.wet);c.av=(c.av||0)+(tgt-(c.av||0))*(1-Math.exp(-yg*dt));c.h+=c.av*dt;}
-  if(!c.boat&&inSwampWater(c.x,c.z)){fs*=Math.exp(-1.3*dt);if(Math.abs(fs)>4&&Math.random()<0.6)emit(c.x+rand(-1,1),0.5,c.z+rand(-1,1),rand(-2,2),rand(1,3),rand(-2,2),0xb8c8b0,0.6,0.6,1.5);}
-  const grip=(inp.brake?1.1:8.5)*(1-0.35*GFX.wet)*(c.boat?0.3:1);const kk=Math.exp(-grip*dt);lx*=kk;lz*=kk;
-  const nfx=Math.sin(c.h),nfz=Math.cos(c.h);
+  let vxw=fx*fs+lx,vzw=fz*fs+lz;
+  {const dmax=(c.moto?0.5:0.6)/(1+v*v/600);let r=fs*Math.tan(steer*dmax)/PH.WB;const rmax=(inp.brake?2.0:1.05)*mu*G/Math.max(v,1);if(Math.abs(r)>rmax)r=Math.sign(r)*rmax;
+    if(air)c.av=(c.av||0)*Math.exp(-0.1*dt);else c.av=(c.av||0)+(r-(c.av||0))*(1-Math.exp(-dt/0.12));c.h+=c.av*dt;}
+  const nfx=Math.sin(c.h),nfz=Math.cos(c.h);fs=vxw*nfx+vzw*nfz;lx=vxw-nfx*fs;lz=vzw-nfz*fs;
+  if(!air){const latA=mu*G*Math.sqrt(Math.max(0.1,1-Math.min(1,(aL/(mu*G))**2)))*(inp.brake?0.3:1),lv=Math.hypot(lx,lz);if(lv>0){const k=Math.max(0,lv-latA*dt)/lv;lx*=k;lz*=k;}}
+  {const aLat=air?0:fs*(c.av||0),tr2=clamp(aLat*0.011,-0.12,0.12),td=air?0:clamp(-aL*0.007,-0.08,0.08);c.rollV=(c.rollV||0)+((tr2-(c.roll||0))*110-(c.rollV||0)*13)*dt;c.roll=clamp((c.roll||0)+c.rollV*dt,-0.16,0.16);c.diveV=(c.diveV||0)+((td-(c.dive||0))*120-(c.diveV||0)*14)*dt;c.dive=clamp((c.dive||0)+c.diveV*dt,-0.09,0.09);}
   c.vx=nfx*fs+lx;c.vz=nfz*fs+lz;c.s=fs;
   c.x+=c.vx*dt;c.z+=c.vz*dt;
   if(c.boat){if(!inDeepWater(c.x,c.z)||roofAt(c.x,c.z)>0.3){c.x-=c.vx*dt;c.z-=c.vz*dt;c.vx*=-0.3;c.vz*=-0.3;thud(0.2);}c.y=Math.sin(clock*2+c.x*0.1)*0.12;
@@ -5014,38 +5042,92 @@ function stuntMats(){if(stuntMats.m)return stuntMats.m;const T=THREE;
   const chev=canvasTex(128,64,(g,w,h)=>{g.fillStyle='#ffd60a';g.fillRect(0,0,w,h);g.fillStyle='#111';for(let x=-h;x<w;x+=32){g.beginPath();g.moveTo(x,h);g.lineTo(x+16,h);g.lineTo(x+16+h,0);g.lineTo(x+h,0);g.fill();}});
   for(const t of [wood,steel,chev])t.wrapS=t.wrapT=T.RepeatWrapping;
   return stuntMats.m={kick:[new T.MeshLambertMaterial({map:wood}),new T.MeshLambertMaterial({map:wood,color:0xbba184})],big:[new T.MeshPhongMaterial({map:steel,shininess:40}),new T.MeshLambertMaterial({map:chev})]};}
-function addRamp(x,z,yaw,stunt){const len=stunt?14:7.5,w=stunt?6:4.2,h=stunt?4.4:1.7,ux=Math.sin(yaw),uz=Math.cos(yaw);
-  const gy=terrainH(x,z);const m=new THREE.Mesh(rampGeo(len,w,h),stunt?stuntMats().big:stuntMats().kick);m.position.set(x,gy+0.02,z);m.rotation.y=yaw;m.castShadow=m.receiveShadow=true;scene.add(m);
-  const seg={ax:x-ux*len/2,az:z-uz*len/2,ay:gy+0.03,bx:x+ux*len/2,bz:z+uz*len/2,by:gy+h,ux,uz,L:len,hw:w/2,hi:-3,ramp:true,stunt:!!stunt,id:'r'+Math.round(x)+'_'+Math.round(z)};
-  SEGS.push(seg);STUNT.ramps.push(Object.assign({x,z,yaw,m},seg));return seg;}
-function stuntClear(x,z,ux,uz,from,to){for(let d=from;d<=to;d+=5){const px=x+ux*d,pz=z+uz*d;if(roofAt(px,pz)>0||inDeepWater(px,pz)||Math.abs(terrainH(px,pz)-terrainH(x,z))>6)return false;
-    for(const s of SEGS)if(!s.ramp&&Math.max(s.ay,s.by)>2.5){const rx=px-s.ax,rz=pz-s.az,t=(rx*s.ux+rz*s.uz)/s.L;if(t>=0&&t<=1&&Math.abs(rx*s.uz-rz*s.ux)<s.hw+4)return false;}}return true;}
+// ---- stunt jumps that belong to the world (like GTA's): broken overpasses over real roads, car-carrier trailers, dirt tabletops ----
+function stuntMats2(){if(stuntMats2.m)return stuntMats2.m;const T=THREE;
+  const conc=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#a7a49c';g.fillRect(0,0,w,h);for(let i=0;i<2600;i++){const v=150+Math.random()*40|0;g.fillStyle='rgba('+v+','+(v-3)+','+(v-10)+',.35)';g.fillRect(Math.random()*w,Math.random()*h,2,2);}
+    g.fillStyle='rgba(60,55,50,.18)';for(let i=0;i<6;i++){g.beginPath();g.ellipse(Math.random()*w,Math.random()*h,20+Math.random()*40,8+Math.random()*20,Math.random()*3,0,7);g.fill();}g.fillStyle='rgba(0,0,0,.25)';g.fillRect(0,h/2,w,2);});
+  const dirt=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#8a6a45';g.fillRect(0,0,w,h);for(let i=0;i<3000;i++){const v=Math.random();g.fillStyle=v<0.5?'rgba(110,82,52,.5)':'rgba(160,128,90,.45)';g.fillRect(Math.random()*w,Math.random()*h,3,3);}
+    g.strokeStyle='rgba(60,42,25,.45)';g.lineWidth=5;for(const x of [w*0.3,w*0.7]){g.beginPath();g.moveTo(x,0);g.lineTo(x+6,h);g.stroke();}});
+  const steel=canvasTex(128,128,(g,w,h)=>{g.fillStyle='#7f858b';g.fillRect(0,0,w,h);g.fillStyle='rgba(255,255,255,.14)';for(let i=0;i<w;i+=10)g.fillRect(i,0,3,h);g.fillStyle='rgba(0,0,0,.2)';for(let y=0;y<h;y+=16)g.fillRect(0,y,w,1);});
+  const sign=canvasTex(256,128,(g,w,h)=>{g.fillStyle='#f07a10';g.fillRect(0,0,w,h);g.fillStyle='#111';g.fillRect(6,6,w-12,h-12);g.fillStyle='#f07a10';g.fillRect(12,12,w-24,h-24);g.fillStyle='#111';g.font='bold 40px Arial';g.textAlign='center';g.fillText('ROAD',w/2,58);g.fillText('CLOSED',w/2,104);});
+  for(const t of [conc,dirt,steel])t.wrapS=t.wrapT=T.RepeatWrapping;
+  return stuntMats2.m={conc:new T.MeshLambertMaterial({map:conc}),dirt:new T.MeshLambertMaterial({map:dirt}),steel:new T.MeshPhongMaterial({map:steel,shininess:50}),rust:new T.MeshLambertMaterial({color:0x7a4b2a}),
+    rebar:new T.MeshLambertMaterial({color:0x5b4636}),barrier:new T.MeshLambertMaterial({color:0xd9d6cf}),cone:new T.MeshLambertMaterial({color:0xff6a13}),sign:new T.MeshLambertMaterial({map:sign}),
+    tire:new T.MeshLambertMaterial({color:0x1b1b1b}),red:new T.MeshLambertMaterial({color:0x9a1f1f}),post:new T.MeshLambertMaterial({color:0x666666})};}
+const STUNT_GRP=[];
+function sBox(w,h,d,mat,x,y,z,yaw,pitch){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.rotation.order='YXZ';m.rotation.y=yaw||0;m.rotation.x=pitch||0;m.castShadow=m.receiveShadow=true;scene.add(m);STUNT_GRP.push(m);return m;}
+// a straight sloped deck from (ax,az,ay) to (bx,bz,by) that cars can drive on; returns the SEGS entry
+function stuntDeck(ax,az,ay,bx,bz,by,hw,mat,thick,opt){const dx=bx-ax,dz=bz-az,L=Math.hypot(dx,dz),ux=dx/L,uz=dz/L,yaw=Math.atan2(ux,uz),dh=by-ay,SL=Math.hypot(L,dh),pitch=-Math.atan2(dh,L);
+  const tex=mat.map;const m=sBox(hw*2,thick,SL,mat,(ax+bx)/2,(ay+by)/2-thick/2*Math.cos(pitch),(az+bz)/2,yaw,pitch);
+  if(tex){const uv=m.geometry.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*hw/4,uv.getY(i)*SL/8);}
+  const seg=Object.assign({ax,az,ay:ay+0.02,bx,bz,by:by+0.02,ux,uz,L,hw,hi:-3,ramp:true},opt||{});SEGS.push(seg);return seg;}
+// half of an unfinished overpass: concrete deck on pillars, jersey barriers, rebar sticking out of the broken end, cones and a ROAD CLOSED sign at the bottom
+function overpassHalf(ax,az,bx,bz,H,hw,lipAtB,id){const M=stuntMats2(),gA=terrainH(ax,az),gB=terrainH(bx,bz),ya=lipAtB?gA:gB+H,yb=lipAtB?gB+H:gA;
+  const seg=stuntDeck(ax,az,lipAtB?gA:gA+H,bx,bz,lipAtB?gB+H:gB,hw,M.conc,1.1,{stunt:true,id});
+  const ux=seg.ux,uz=seg.uz,nx=uz,nz=-ux,yaw=Math.atan2(ux,uz),pitch=-Math.atan2(seg.by-seg.ay,seg.L),SL=Math.hypot(seg.L,seg.by-seg.ay);
+  for(const sd of [-1,1]){const ox=nx*(hw-0.25)*sd,oz=nz*(hw-0.25)*sd;sBox(0.45,0.85,SL,M.barrier,(ax+bx)/2+ox,(seg.ay+seg.by)/2+0.42,(az+bz)/2+oz,yaw,pitch);}
+  for(let d=6;d<seg.L-1;d+=9){const x=ax+ux*d,z=az+uz*d,top=seg.ay+(seg.by-seg.ay)*d/seg.L-1.1,g=terrainH(x,z);if(top-g<0.8)continue;for(const sd of [-1,1])sBox(1.0,top-g,1.0,M.conc,x+nx*(hw-1.6)*sd,g+(top-g)/2,z+nz*(hw-1.6)*sd,yaw,0);
+    sBox(hw*2-1,0.7,1.2,M.conc,x,top-0.35,z,yaw,0);}
+  const ex=lipAtB?bx:ax,ez=lipAtB?bz:az,ey=(lipAtB?seg.by:seg.ay),out=lipAtB?1:-1;
+  for(let k=-4;k<=4;k++){const x=ex+nx*k*(hw/4.6)+ux*out*0.6,z=ez+nz*k*(hw/4.6)+uz*out*0.6;sBox(0.07,0.07,1.3+((k*7)&3)*0.25,M.rebar,x,ey-0.35-(k&1)*0.3,z,yaw,(k&1)?0.15:-0.1);}
+  const bxs=lipAtB?ax:bx,bzs=lipAtB?az:bz,by0=terrainH(bxs,bzs),bo=lipAtB?-1:1;
+  for(let k=-2;k<=2;k++){const x=bxs+ux*bo*3+nx*k*hw/2.6,z=bzs+uz*bo*3+nz*k*hw/2.6,c=new THREE.Mesh(new THREE.ConeGeometry(0.28,0.75,10),M.cone);c.position.set(x,by0+0.37,z);scene.add(c);STUNT_GRP.push(c);}
+  {const x=bxs+ux*bo*5+nx*(hw+1.5),z=bzs+uz*bo*5+nz*(hw+1.5);sBox(0.1,1.6,0.1,M.post,x,by0+0.8,z,yaw,0);const sg=sBox(1.6,0.8,0.05,M.sign,x,by0+1.9,z,yaw+(lipAtB?0:Math.PI),0);sg.castShadow=false;}
+  return seg;}
+function carrierTrailer(x,z,yaw,id){const M=stuntMats2(),ux=Math.sin(yaw),uz=Math.cos(yaw),nx=uz,nz=-ux,g=terrainH(x,z);
+  const a={x:x-ux*7,z:z-uz*7},b={x:x-ux*2,z:z-uz*2},c={x:x+ux*7,z:z+uz*7};
+  const ga=terrainH(a.x,a.z),s1=stuntDeck(a.x,a.z,ga,b.x,b.z,ga+1.0,1.5,M.steel,0.18,{id});const s2=stuntDeck(b.x,b.z,ga+1.0,c.x,c.z,ga+3.2,1.5,M.steel,0.25,{id});
+  for(const sd of [-1,1]){sBox(0.25,0.35,9.4,M.red,x+ux*2.5+nx*1.45*sd,g+1.1,z+uz*2.5+nz*1.45*sd,yaw,0);sBox(0.15,2.0,0.15,M.red,x+ux*6.6+nx*1.45*sd,g+1.9,z+uz*6.6+nz*1.45*sd,yaw,0);
+    for(const o of [-0.4,0.9]){const w=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.35,14),M.tire);w.rotation.order='YXZ';w.rotation.y=yaw;w.rotation.z=Math.PI/2;w.position.set(x+ux*o+nx*1.3*sd,g+0.5,z+uz*o+nz*1.3*sd);scene.add(w);STUNT_GRP.push(w);}
+    sBox(0.12,1.2,0.12,M.post,x+ux*5.5+nx*1.1*sd,g+0.6,z+uz*5.5+nz*1.1*sd,yaw,0);}
+  return s2;}
+function dirtTabletop(x,z,yaw,id){const M=stuntMats2(),ux=Math.sin(yaw),uz=Math.cos(yaw),g=terrainH(x,z),H=2.4;
+  const p=d=>({x:x+ux*d,z:z+uz*d});const A=p(-13),B=p(-4),C=p(6),D=p(30);
+  const up=stuntDeck(A.x,A.z,terrainH(A.x,A.z),B.x,B.z,g+H,2.6,M.dirt,2.4,{id});stuntDeck(B.x,B.z,g+H,C.x,C.z,g+H,2.6,M.dirt,H+0.3,{id});const dn=stuntDeck(C.x,C.z,g+H,D.x,D.z,terrainH(D.x,D.z),2.6,M.dirt,2.4,{id});
+  return up;}
+function solidNear(x,z,r){for(let gx=Math.floor((x-r)/CH);gx<=Math.floor((x+r)/CH);gx++)for(let gz=Math.floor((z-r)/CH);gz<=Math.floor((z+r)/CH);gz++){const L=cgrid.get(ckey(gx,gz));if(!L)continue;for(const c of L){if(c.off)continue;const cx=clamp(x,c.minX,c.maxX),cz=clamp(z,c.minZ,c.maxZ);if((x-cx)**2+(z-cz)**2<r*r)return true;}}return false;}
+function stuntClear(x,z,ux,uz,from,to,maxDh,wid){for(let d=from;d<=to;d+=4){const px=x+ux*d,pz=z+uz*d;if(solidNear(px,pz,wid||3.2)||inDeepWater(px,pz)||Math.abs(terrainH(px,pz)-terrainH(x,z))>(maxDh||6))return false;
+    for(const s of SEGS)if((!s.ramp||s.hi===-3)&&Math.max(s.ay,s.by)>1.2){const rx=px-s.ax,rz=pz-s.az,t=(rx*s.ux+rz*s.uz)/s.L;if(t>=-0.05&&t<=1.05&&Math.abs(rx*s.uz-rz*s.ux)<s.hw+4)return false;}}return true;}
 function stuntSetup(){try{STUNT.found=JSON.parse(localStorage.getItem('sunline-stunts')||'{}')||{};}catch(e){STUNT.found={};}
-  const cands=[];for(const pl of ROADS2)for(let k=0;k+1<pl.length;k++){const [ax,az]=pl[k],[bx,bz]=pl[k+1],L=Math.hypot(bx-ax,bz-az);if(L<130)continue;const ux=(bx-ax)/L,uz=(bz-az)/L;
-    for(const sd of [-1,1]){const t=0.35+0.3*((k*7+(sd>0?3:0))%5)/4,x=ax+ux*L*t-uz*sd*12,z=az+uz*L*t+ux*sd*12;if(roofAt(x,z)>0||inDeepWater(x,z)||inSprawl(x,z)&&Math.random()<0.6)continue;cands.push({x,z,ux,uz,L});}}
   const used=[],far=(x,z,d)=>!used.some(u=>Math.hypot(u[0]-x,u[1]-z)<d);let big=0,kick=0;
-  cands.sort((a,b)=>b.L-a.L);
-  for(const c of cands){if(big>=6)break;if(!far(c.x,c.z,420)||!stuntClear(c.x,c.z,c.ux,c.uz,8,75))continue;used.push([c.x,c.z]);addRamp(c.x,c.z,Math.atan2(c.ux,c.uz),true);big++;}
-  for(const z of [-230,120]){const x=HALF+34;if(far(x,z,200)&&stuntClear(x,z,0,1,8,70)){used.push([x,z]);addRamp(x,z,0,true);big++;}}
-  for(const c of cands){if(kick>=22)break;if(!far(c.x,c.z,190)||!stuntClear(c.x,c.z,c.ux,c.uz,5,35))continue;used.push([c.x,c.z]);addRamp(c.x,c.z,Math.atan2(c.ux,c.uz),false);kick++;}
-  for(const z of [-60,250]){const x=HALF+42;if(far(x,z,120)){used.push([x,z]);addRamp(x,z,Math.PI,false);kick++;}}
+  // 1) broken overpasses across real roads: highways at ground level first, then the countryside roads
+  const cross=[];for(const sg of SEGS){if(sg.hi==null||sg.hi<0||sg.ramp||Math.max(sg.ay,sg.by)>0.4||sg.L<26)continue;cross.push({x:(sg.ax+sg.bx)/2,z:(sg.az+sg.bz)/2,ux:sg.ux,uz:sg.uz,hw:sg.hw,hwy:1});}
+  for(const pl of ROADS2)for(let k=0;k+1<pl.length;k++){const [ax,az]=pl[k],[bx,bz]=pl[k+1],L=Math.hypot(bx-ax,bz-az);if(L<50)continue;cross.push({x:(ax+bx)/2,z:(az+bz)/2,ux:(bx-ax)/L,uz:(bz-az)/L,hw:4.6,hwy:0});}
+  cross.sort((a,b)=>(b.hwy-a.hwy)||(Math.hypot(a.x-HOME.x,a.z-HOME.z)-Math.hypot(b.x-HOME.x,b.z-HOME.z)));
+  const LR=38,H=6,DW=4.4;let tries=0;
+  for(const c of cross){if(big>=7)break;if(!far(c.x,c.z,450))continue;
+    for(const sd of [1,-1]){const nx=c.uz*sd,nz=-c.ux*sd,gap=c.hw+6,lx=c.x-nx*gap,lz=c.z-nz*gap,ex=c.x+nx*gap,ez=c.z+nz*gap;
+      tries++;if(tries>2500)break;const cheap=(x,z)=>!inSprawl(x,z)&&!inDeepWater(x,z)&&roofAt(x,z)===0;if(nearTown(c.x,c.z,30)||!cheap(lx,lz)||!cheap(ex,ez)||!cheap(lx-nx*(LR+70),lz-nz*(LR+70))||!cheap(ex+nx*(LR+16),ez+nz*(LR+16)))continue;if(!stuntClear(lx,lz,-nx,-nz,0,LR+70,8,4.4)||!stuntClear(ex,ez,nx,nz,0,LR+16,8,4.4))continue;
+      const id='o'+Math.round(c.x)+'_'+Math.round(c.z);
+      const s1=overpassHalf(lx-nx*LR,lz-nz*LR,lx,lz,H,DW,true,id);s1.need=2*gap+1;overpassHalf(ex,ez,ex+nx*LR,ez+nz*LR,H-0.6,DW,false,id);
+      STUNT.ramps.push(Object.assign({x:lx,z:lz,stunt:true,kind:'overpass',cx:c.x,cz:c.z},s1));used.push([c.x,c.z]);big++;break;}}
+  // 2) car-carrier trailers parked on the road shoulders, ramps down
+  const shoulder=[];for(const pl of ROADS2)for(let k=0;k+1<pl.length;k++){const [ax,az]=pl[k],[bx,bz]=pl[k+1],L=Math.hypot(bx-ax,bz-az);if(L<120)continue;const ux=(bx-ax)/L,uz=(bz-az)/L;
+    for(const sd of [-1,1]){const t=0.3+0.4*((k*5+(sd>0?2:0))%5)/4,x=ax+ux*L*t-uz*sd*9.5,z=az+uz*L*t+ux*sd*9.5;shoulder.push({x,z,ux,uz,L});}}
+  shoulder.sort((a,b)=>b.L-a.L);
+  let tr2=0;for(const c of shoulder){if(kick>=12||tr2>600)break;if(!far(c.x,c.z,260)||roofAt(c.x,c.z)>0||inSprawl(c.x,c.z)||(tr2++,false)||roofAt(c.x+c.ux*60,c.z+c.uz*60)>0||!stuntClear(c.x,c.z,c.ux,c.uz,-30,60,4,3))continue;
+    const sg=carrierTrailer(c.x,c.z,Math.atan2(c.ux,c.uz),'t'+Math.round(c.x)+'_'+Math.round(c.z));STUNT.ramps.push(Object.assign({x:c.x,z:c.z,stunt:false,kind:'trailer'},sg));used.push([c.x,c.z]);kick++;}
+  // 3) dirt tabletops out in the hills (soft landing on the far slope)
+  let dirt=0,tr3=0;for(const c of shoulder){if(dirt>=10||tr3>600)break;const x=c.x-c.uz*22,z=c.z+c.ux*22;if(terrainH(x,z)<2||!far(x,z,240)||roofAt(x,z)>0||(tr3++,false)||!stuntClear(x,z,c.ux,c.uz,-40,60,5))continue;
+    const sg=dirtTabletop(x,z,Math.atan2(c.ux,c.uz),'d'+Math.round(x)+'_'+Math.round(z));STUNT.ramps.push(Object.assign({x,z,stunt:false,kind:'dirt'},sg));used.push([x,z]);dirt++;}
   STUNT.total=STUNT.ramps.filter(r=>r.stunt).length;}
 // called from vertical() when a car leaves the top of a ramp / lands again
-function rampLaunch(p,s,sp){if(p!==player.inCar)return;STUNT.air={t:0,x0:p.x,z0:p.z,s,sp};if(s.stunt&&!STUNT.found[s.id]){S.slow=0.4;toast('UNIQUE STUNT JUMP!');}}
+function rampLaunch(p,s,sp){if(p!==player.inCar)return;STUNT.air={t:0,x0:p.x,z0:p.z,s,sp};if(s&&s.stunt&&!STUNT.found[s.id]){S.slow=0.4;toast('UNIQUE STUNT JUMP!');}}
 function rampLand(p){const A=STUNT.air;if(!A||p!==player.inCar)return;STUNT.air=null;S.slow=1;const dist=Math.hypot(p.x-A.x0,p.z-A.z0),t=A.t;
-  if(A.s&&A.s.stunt&&t>0.7&&dist>18){if(!STUNT.found[A.s.id]){STUNT.found[A.s.id]=true;try{localStorage.setItem('sunline-stunts',JSON.stringify(STUNT.found));}catch(e){}addMoney(500);
+  if(A.s&&A.s.stunt&&t>0.7&&dist>(A.s.need||18)&&p.hp>0){if(!STUNT.found[A.s.id]){STUNT.found[A.s.id]=true;try{localStorage.setItem('sunline-stunts',JSON.stringify(STUNT.found));}catch(e){}addMoney(500);
       big('UNIQUE STUNT BONUS','+$500 · '+Math.round(dist)+' m · '+t.toFixed(1)+' s air · stunt jumps '+Object.keys(STUNT.found).length+'/'+STUNT.total,true);}
     else toast('Stunt jump · '+Math.round(dist)+' m · '+t.toFixed(1)+' s air','cash');}
+  else if(A.s&&A.s.need&&t>0.4)toast('Came up short · '+Math.round(dist)+' m of '+Math.round(A.s.need)+' m · more speed!');
   else if(t>1.0){const bonus=Math.round(t*20)*5;addMoney(bonus);toast('Air time '+t.toFixed(1)+' s · '+Math.round(dist)+' m · +$'+bonus,'cash');}}
 function updateStunts(rdt){const A=STUNT.air;if(A){A.t+=rdt*(S.slow||1);if(A.t>9||!player.inCar){STUNT.air=null;S.slow=1;}}else if(S.slow&&S.slow!==1)S.slow=1;
   STUNT.hintT-=rdt;if(STUNT.hintT<=0&&player.inCar){STUNT.hintT=2;const c=player.inCar;for(const r of STUNT.ramps){if(!r.stunt||STUNT.found[r.id])continue;const d=Math.hypot(r.x-c.x,r.z-c.z);if(d<90&&d>30&&!r.hinted){r.hinted=true;toast('Unique stunt jump ahead · hit the ramp fast');break;}}}}
 
 // J: back to the start of the test jump, stopped and lined up (repeat jumps quickly)
 function stuntRetry(){const P=STUNT.spawn;if(!P)return;STUNT.air=null;S.slow=1;const c=player.inCar;
-  if(c&&!c.boat&&!c.plane){c.x=P.x;c.z=P.z;c.h=P.h;c.vx=c.vz=0;c.s=0;c.vy=0;c.y=terrainH(P.x,P.z);c._ramp=null;c._gvy=0;player.x=c.x;player.z=c.z;camYaw=P.h+Math.PI;toast('Back at the stunt jump · floor it');}
+  if(c&&!c.boat&&!c.plane){c.x=P.x;c.z=P.z;c.h=P.h;c.vx=c.vz=0;c.s=0;c.vy=0;c.y=terrainH(P.x,P.z);c._ramp=null;c.air=false;c.pitch=0;c.pitchW=null;player.x=c.x;player.z=c.z;camYaw=P.h+Math.PI;toast('Back at the stunt jump · floor it');}
   else if(!player.inCar&&!S.entry){const k=spawnCar(P.x,P.z,P.h,'parked',false,'coupe');k.mode='player';k.s=0;player.inCar=k;player.x=k.x;player.z=k.z;player.human.g.visible=false;lookIdle=2;camYaw=P.h+Math.PI;toast('Back at the stunt jump · floor it');}}
 // spawn in a fast car lined up with a unique stunt jump (for testing the jump physics)
-function stuntSpawn(){try{const back=60;let best=null;for(const r of STUNT.ramps){if(!r.stunt)continue;const sx=r.ax-r.ux*back,sz=r.az-r.uz*back;if(!stuntClear(r.ax,r.az,-r.ux,-r.uz,4,back+6))continue;const d=Math.hypot(sx-HOME.x,sz-HOME.z);if(!best||d<best.d)best={r,sx,sz,d};}
+function stuntSpawn(){try{const back=78;let best=null;for(const r of STUNT.ramps){if(!r.stunt)continue;const sx=r.ax-r.ux*back,sz=r.az-r.uz*back;if(!stuntClear(r.ax,r.az,-r.ux,-r.uz,4,back+6))continue;const d=Math.hypot(sx-HOME.x,sz-HOME.z);if(!best||d<best.d)best={r,sx,sz,d};}
   if(!best)return false;const r=best.r,h=Math.atan2(r.ux,r.uz),c=spawnCar(best.sx,best.sz,h,'parked',false,'coupe');c.mode='player';c.s=0;c.vx=c.vz=0;player.inCar=c;player.x=c.x;player.z=c.z;player.h=h;player.human.g.visible=false;lookIdle=2;camYaw=h+Math.PI;STUNT.spawn={x:best.sx,z:best.sz,h,id:r.id};
   toast('Stunt jump straight ahead · floor it (W) and hit the ramp · J = try again');return true;}catch(e){return false;}}
 function start(){
