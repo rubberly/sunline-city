@@ -1,6 +1,6 @@
 # Sunline City: Game Design Plan (draft for approval)
 
-Status: **approved direction (2026-12-04)**. Nothing in this plan has been built yet. Change anything you want and I'll build what we agree on.
+Status: **approved direction (2026-12-04)**. Built so far: step 2 started (12 hand-keyed Blender clips: punch, kick, push, wave, hands up, jump, fall, knocked out, get up, stagger, bat swing, reload), step 3 (character switching) and step 4 (weapons: Gator Gear shop, fists, bat, pistol, SMG, pump shotgun, paintball gun, over-the-shoulder aiming, police shooting back). Change anything you want and I will build what we agree on.
 
 **Decisions made:**
 - **Tone:** lighthearted. Funny dialogue, over-the-top action, no gore.
