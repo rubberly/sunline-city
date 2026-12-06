@@ -2452,12 +2452,12 @@ function carGeoMerge(list,cols){if(!list.length)return null;let nv=0;for(const g
   for(const g0 of list){if(cols&&cols[li]!=null){cc.setHex(cols[li]);for(let i=0;i<g0.attributes.position.count;i++){col[(o+i)*3]=cc.r;col[(o+i)*3+1]=cc.g;col[(o+i)*3+2]=cc.b;}}li++;const g=g0.index?g0:g0;const p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv;pos.set(p.array,o*3);if(n)nor.set(n.array,o*3);if(u)uv.set(u.array,o*2);
     if(g.index){for(let i=0;i<g.index.count;i++)idx.push(g.index.getX(i)+o);}else{for(let i=0;i<p.count;i++)idx.push(i+o);}o+=p.count;}
   const out=new THREE.BufferGeometry();out.setAttribute('position',new THREE.BufferAttribute(pos,3));out.setAttribute('normal',new THREE.BufferAttribute(nor,3));out.setAttribute('uv',new THREE.BufferAttribute(uv,2));out.setAttribute('color',new THREE.BufferAttribute(col,3));out.setIndex(idx);out.computeBoundingSphere();return out;}
-// Hitem3D supercars (models/hicars.glb, built by tools/blender/hitem_cars.py): one textured body + four wheels each, wheel origin on its axle
-const HI={};
+// Hitem3D cars (models/hi/<kind>.glb, built by tools/blender/hitem_cars.py): textured body, far-away LOD, four wheels with origin on the axle
+const HI={},HI_KINDS=['super','proto','gt','pickup','sedan'];
 function hiTake(gl){const root=gl.scene;root.updateMatrixWorld(true);
-  root.traverse(o=>{if(!o.isMesh)return;const nm=(o.name||'')+'|'+((o.parent&&o.parent.name)||'');const mm=/(super|proto|gt)_(body|w_(fl|fr|rl|rr))/.exec(nm);if(!mm)return;const k=mm[1],H=HI[k]||(HI[k]={w:{}});
+  root.traverse(o=>{if(!o.isMesh)return;const nm=(o.name||'')+'|'+((o.parent&&o.parent.name)||'');const mm=/(super|proto|gt|pickup|sedan)_(body|lod|w_(fl|fr|rl|rr))/.exec(nm);if(!mm)return;const k=mm[1],H=HI[k]||(HI[k]={w:{}});
     if(!H.mat){const m=o.material;m.roughness=Math.min(m.roughness==null?1:m.roughness,0.42);if(!m.metalnessMap)m.metalness=0.25;envMat(m,1.0);m.userData.carEnv=1;H.mat=m;}
-    if(mm[2]==='body'){const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);g.computeBoundingSphere();H.body=g;}
+    if(mm[2]==='body'||mm[2]==='lod'){const g=o.geometry.clone();g.applyMatrix4(o.matrixWorld);g.computeBoundingSphere();H[mm[2]]=g;}
     else{const p=new THREE.Vector3();o.getWorldPosition(p);const q=new THREE.Quaternion();o.getWorldQuaternion(q);const g=o.geometry.clone();g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q));g.computeBoundingSphere();H.w[mm[3]]={g,p};}});}
 function hiUpgrade(c,H){const keep=new Set([c.body,c.doorL,...c.steerP,...c.wheels]);
   for(const ch of [...c.mesh.children])if(!keep.has(ch))c.mesh.remove(ch);
@@ -2465,8 +2465,8 @@ function hiUpgrade(c,H){const keep=new Set([c.body,c.doorL,...c.steerP,...c.whee
   c.body.geometry=H.body;c.body.material=H.mat.clone();c.body.castShadow=true;c.paint=[c.body];c._body=c.body;for(const ch of c.mesh.children)ch.visible=true;c._lod=false;
   for(const w of c.wheels){const front=w.parent!==c.mesh,ref=front?w.parent:w,tag=(front?'f':'r')+(ref.position.x>0?'l':'r'),W=H.w[tag];if(!W)continue;
     w.geometry=W.g;w.material=H.mat;w.scale.setScalar(1);for(const r of [...w.children])w.remove(r);ref.position.copy(W.p);if(front)w.position.set(0,0,0);}
-  c.hi=true;c.cm=true;return true;}
-function carModelLoad(){if(!THREE.GLTFLoader)return;const LD=new THREE.GLTFLoader();let left=2;
+  c.hi=true;c.hiH=H;c.cm=true;return true;}
+function carModelLoad(){if(!THREE.GLTFLoader)return;const LD=new THREE.GLTFLoader();let left=1+HI_KINDS.length;
   const take=gl=>{const root=gl.scene;root.updateMatrixWorld(true);const inv=new THREE.Matrix4(),m=new THREE.Matrix4();
     const parts=node=>{const by={};inv.copy(node.matrixWorld).invert();node.traverse(o=>{if(!o.isMesh)return;const mats=Array.isArray(o.material)?o.material:[o.material];const k=(mats[0]&&mats[0].name)||'paint';m.multiplyMatrices(inv,o.matrixWorld);const g=o.geometry.clone();g.applyMatrix4(m);(by[k]=by[k]||[]).push(g);});
       const r={};for(const k in by)r[k]=carGeoMerge(by[k]);return r;};
@@ -2480,13 +2480,13 @@ function carModelLoad(){if(!THREE.GLTFLoader)return;const LD=new THREE.GLTFLoade
     CARM.carbon=envMat(new THREE.MeshPhysicalMaterial({color:0x15171a,metalness:0.35,roughness:0.36,clearcoat:1,clearcoatRoughness:0.07}),1.1);
     CARM.srim=envMat(new THREE.MeshStandardMaterial({vertexColors:true,metalness:0.85,roughness:0.3}),1.1);for(const q of [CARM.chrome,CARM.srim,RIM_MAT])q.userData.carEnv=1;CARM.caliper=new THREE.MeshStandardMaterial({color:0xc4161c,metalness:0.2,roughness:0.4});CARM.led={};
     CARM.ready=true;let n=0;for(const c of cars)if(carUpgrade(c))n++;console.log('car models',Object.keys(CARM.kinds).join(','),'upgraded',n);};
-  for(const url of ['models/cars.glb','models/hicars.glb'])LD.load(url,gl=>{try{if(/hicars/.test(url))hiTake(gl);else take(gl);}catch(e){console.warn(url,e);}done();},undefined,()=>done());}
+  for(const url of ['models/cars.glb'].concat(HI_KINDS.map(k=>'models/hi/'+k+'.glb')))LD.load(url,gl=>{try{if(/models\/hi\//.test(url))hiTake(gl);else take(gl);}catch(e){console.warn(url,e);}done();},undefined,()=>done());}
 function carLedMat(k){if(!CARM.led[k]){const m=new THREE.MeshBasicMaterial({color:0xffffff});if(k==='proto')m.color.setRGB(0.3,1.4,3.4);else m.color.setRGB(2.6,2.7,2.9);CARM.led[k]=m;}return CARM.led[k];}
 function superShowcase(){const ks=['gt','proto'];let n=0;const g0=terrainH(HOME.x,HOME.z);
   for(let a=0;a<60&&n<2;a++){const ang=HOME.yaw+Math.PI/2+a*0.41,r=11+(a%6)*3,x=HOME.x+Math.sin(ang)*r,z=HOME.z+Math.cos(ang)*r;
     if(solidNear(x,z,3.3)||roofAt(x,z)>0||inDeepWater(x,z)||Math.abs(terrainH(x,z)-g0)>1.2||cars.some(c=>Math.hypot(c.x-x,c.z-z)<6))continue;
     const c=spawnCar(x,z,ang+Math.PI/2,'parked',false,ks[n]);c.y=terrainH(x,z);c.mesh.position.y=c.y;n++;}}
-function carUpgrade(c){if(!CARM.ready||c.cm||c.boat||c.moto||!c.body)return false;if(HI[c.kind]&&HI[c.kind].body&&HI[c.kind].mat)return hiUpgrade(c,HI[c.kind]);const base=c.kind==='taxi'?'sedan':c.kind,K=CARM.kinds[base],G=carGeoCache[base];if(!K||!G)return false;const P=K.p;
+function carUpgrade(c){if(!CARM.ready||c.cm||c.boat||c.moto||!c.body)return false;if(!c.police&&!c.kn&&HI[c.kind]&&HI[c.kind].body&&HI[c.kind].mat)return hiUpgrade(c,HI[c.kind]);const base=c.kind==='taxi'?'sedan':c.kind,K=CARM.kinds[base],G=carGeoCache[base];if(!K||!G)return false;const P=K.p;
   for(const ch of c.mesh.children){if(!ch.isMesh)continue;
     if(ch===c.body&&P.paint)ch.geometry=P.paint;else if(ch.geometry===G.glass&&P.glass)ch.geometry=P.glass;else if(ch.geometry===G.trim&&P.trim)ch.geometry=K.trimGap||(K.trimGap=carGeoMerge([P.trim,P.gap].filter(Boolean),[0x18191b,0x0b0b0c]));
     else if(ch.geometry===G.head&&P.head)ch.geometry=P.head;else if(ch.geometry===G.tail&&P.tail)ch.geometry=P.tail;}
@@ -2528,7 +2528,7 @@ function spawnCar(x,z,h,mode,police,forceKind){
   {const cb=new THREE.Mesh(BLOB_GEO,BLOB_MAT);cb.scale.set(2.9,1,5.6);cb.position.y=0.05;cb.renderOrder=1;g.add(cb);}
   {if(!window.__plateMats){window.__plateMats=[0,1,2,3].map(()=>{const t=canvasTex(128,64,(cx,w,hh)=>{cx.fillStyle='#f4f2ea';cx.fillRect(0,0,w,hh);cx.fillStyle='#e07a1f';cx.font='bold 11px Arial';cx.textAlign='center';cx.fillText('SUNLINE STATE',w/2,13);cx.fillStyle='#1d3557';cx.font='bold 26px Arial';const L3='ABCDEFGHJKLMNPRSTUVWXYZ';cx.fillText(L3[randi(0,22)]+L3[randi(0,22)]+L3[randi(0,22)]+' '+randi(100,999),w/2,46);cx.strokeStyle='#1d3557';cx.lineWidth=2;cx.strokeRect(2,2,w-4,hh-4);});return new THREE.MeshLambertMaterial({map:t});});window.__plateG=new THREE.PlaneGeometry(0.5,0.12);}
    const pm=pick(window.__plateMats);const rp=new THREE.Mesh(window.__plateG,pm);rp.position.set(0,T.ty-0.3,-T.L-0.112);rp.rotation.y=Math.PI;g.add(rp);const fp=new THREE.Mesh(window.__plateG,pm);fp.position.set(0,T.sill+0.2,T.L+0.112);g.add(fp);}
-  g.position.set(x,0,z);g.rotation.order='YXZ';g.rotation.y=h;scene.add(g);if(c_plateG){carPlates(c,c_plateG);c_plateG=null;}cars.push(c);if(CARM&&CARM.ready)carUpgrade(c);if(GX&&GX.addDriver&&/traffic|hwy|rural|police|race/.test(mode))GX.addDriver(c);if(KN&&KN.ready&&(!forceKind||mode==='race')&&mode!=='police'&&!SUPER_K.test(kind)&&Math.random()<(mode==='race'?0.6:0.4)){const nm=knPickCar(mode);if(KN_SPECIAL.test(nm))knCar(c,nm);}return c;
+  g.position.set(x,0,z);g.rotation.order='YXZ';g.rotation.y=h;scene.add(g);if(c_plateG){carPlates(c,c_plateG);c_plateG=null;}cars.push(c);if(CARM&&CARM.ready)carUpgrade(c);if(GX&&GX.addDriver&&/traffic|hwy|rural|police|race/.test(mode))GX.addDriver(c);if(KN&&KN.ready&&(!forceKind||mode==='race')&&mode!=='police'&&!SUPER_K.test(kind)&&!c.hi&&Math.random()<(mode==='race'?0.6:0.4)){const nm=knPickCar(mode);if(KN_SPECIAL.test(nm))knCar(c,nm);}return c;
 }
 function removeCar(c){scene.remove(c.mesh);const i=cars.indexOf(c);if(i>=0)cars.splice(i,1);}
 function wreckCar(c){
@@ -4118,7 +4118,7 @@ function setupCull(){try{renderer.domElement.addEventListener("webglcontextlost"
 function updateCull(dt){const t=player.inCar||player,L=CULL.list,n=L.length;
   if(n){const step=Math.ceil(n/6);for(let k=0;k<step;k++){const i=CULL.i++%n,e=L[i];if(!e)continue;if(e.o.position.distanceToSquared(e.p0)>25){if(e.hid){e.o.visible=true;}L.splice(i,1);continue;}const dx=e.x-t.x,dz=e.z-t.z,far=dx*dx+dz*dz>e.lim*e.lim;
     if(far&&!e.hid&&e.o.visible){e.o.visible=false;e.hid=true;}else if(!far&&e.hid){e.o.visible=true;e.hid=false;}}}
-  CULL.ct-=dt;if(CULL.ct<=0){CULL.ct=0.4;for(const im of CHUNKED){const dx=im.position.x-t.x,dz=im.position.z-t.z;im.visible=dx*dx+dz*dz<720*720;}for(const ch of SPRAWL.chunks){if(ch.off)continue;const dx=ch.x-t.x,dz=ch.z-t.z,lim=ch.far?660:600;ch.m.visible=dx*dx+dz*dz<lim*lim;}for(const c of cars){if(c.mode==='player'){if(c._cul){c.mesh.visible=true;c._cul=false;}continue;}const dx=c.x-t.x,dz=c.z-t.z,d2=dx*dx+dz*dz,far=d2>240*240;{const lod=d2>70*70;if(lod!==!!c._lod){c._lod=lod;if(!c._body){let best=null,br=-1;for(const ch of c.mesh.children){if(!ch.isMesh)continue;if(!ch.geometry.boundingSphere)ch.geometry.computeBoundingSphere();const rr=ch.geometry.boundingSphere.radius*Math.max(ch.scale.x,ch.scale.y,ch.scale.z);if(rr>br){br=rr;best=ch;}}c._body=best;}for(const ch of c.mesh.children)if(ch!==c._body&&ch.isMesh&&!ch.userData.kHide)ch.visible=!lod;if(c._body&&!c._body.userData.kHide)c._body.visible=true;}}if(far&&!c._cul&&c.mesh.visible){c.mesh.visible=false;c._cul=true;}else if(!far&&c._cul){c.mesh.visible=true;c._cul=false;}}
+  CULL.ct-=dt;if(CULL.ct<=0){CULL.ct=0.4;for(const im of CHUNKED){const dx=im.position.x-t.x,dz=im.position.z-t.z;im.visible=dx*dx+dz*dz<720*720;}for(const ch of SPRAWL.chunks){if(ch.off)continue;const dx=ch.x-t.x,dz=ch.z-t.z,lim=ch.far?660:600;ch.m.visible=dx*dx+dz*dz<lim*lim;}for(const c of cars){if(c.mode==='player'){if(c._cul){c.mesh.visible=true;c._cul=false;}continue;}const dx=c.x-t.x,dz=c.z-t.z,d2=dx*dx+dz*dz,far=d2>240*240;{const lod=d2>70*70;if(lod!==!!c._lod){c._lod=lod;if(!c._body){let best=null,br=-1;for(const ch of c.mesh.children){if(!ch.isMesh)continue;if(!ch.geometry.boundingSphere)ch.geometry.computeBoundingSphere();const rr=ch.geometry.boundingSphere.radius*Math.max(ch.scale.x,ch.scale.y,ch.scale.z);if(rr>br){br=rr;best=ch;}}c._body=best;}for(const ch of c.mesh.children)if(ch!==c._body&&ch.isMesh&&!ch.userData.kHide)ch.visible=!lod;if(c._body&&!c._body.userData.kHide)c._body.visible=true;if(c.hiH&&c.hiH.lod&&c.mode!=='wreck')c.body.geometry=lod?c.hiH.lod:c.hiH.body;}}if(far&&!c._cul&&c.mesh.visible){c.mesh.visible=false;c._cul=true;}else if(!far&&c._cul){c.mesh.visible=true;c._cul=false;}}
     for(const p of peds){const dx=p.x-t.x,dz=p.z-t.z,d2=dx*dx+dz*dz,far=d2>120*120;{const lod=d2>45*45;if(lod!==!!p._lod){p._lod=lod;const H=p.h;for(const k of ["elL","elR"])if(H[k])H[k].traverse(o=>{if(o.isMesh)o.visible=!lod;});for(const ch of H.g.children)if(ch.isMesh&&ch.geometry.type==="PlaneGeometry")ch.visible=!lod;}}if(far&&!p._cul&&p.h.g.visible){p.h.g.visible=false;p._cul=true;}else if(!far&&p._cul){p.h.g.visible=true;p._cul=false;}}}}
 var GX_CITY={};
 // ---------- more cities: Port Coral (skyscraper downtown, north-east) and Bay Harbor (waterfront city, east), each on its own island with bridges ----------

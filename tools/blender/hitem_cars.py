@@ -1,6 +1,7 @@
 # Turns the user's Hitem3D car scans into game-ready supercars: models/hicars.glb
-#   blender --background --factory-startup --python tools/blender/hitem_cars.py -- models/hicars.glb [preview_dir]
-# Input: ~/Downloads/hitem3d.glb (gt), hitem3d (1).glb (proto), hitem3d (2).glb (super); ~600k triangles + 4K texture each.
+#   blender --background --factory-startup --python tools/blender/hitem_cars.py -- models/hi <kind> [preview_dir]
+# One car per run (the scans are big; several in one Blender session ran out of memory) -> models/hi/<kind>.glb
+# Input (~/Downloads): hitem3d.glb gt, (1) proto, (2) super, (3) pickup, (4) sedan; 350-600k triangles + 4K texture each.
 # Per car: scaled to the game length, front toward game +z, wheels on the ground; the four wheels are cut out into
 # their own objects with their origin on the axle so the game can spin and steer them; everything is decimated and
 # the texture shrunk to 2048 px JPEG. Objects: <kind>_body, <kind>_w_<fl|fr|rl|rr>.
@@ -10,8 +11,14 @@ from mathutils import Vector, Matrix
 
 args = sys.argv[sys.argv.index('--') + 1:]
 DL = os.path.join(os.path.expanduser('~'), 'Downloads')
-SRC = [('gt', 'hitem3d.glb', 4.54), ('proto', 'hitem3d (1).glb', 4.6), ('super', 'hitem3d (2).glb', 4.58)]
-BODY_TRIS, WHEEL_TRIS, TEX = 46000, 2600, 2048
+# kind: (file, length m, body triangles, texture px). Traffic cars are common, so they get fewer triangles.
+CARS = {'gt': ('hitem3d.glb', 4.54, 46000, 2048), 'proto': ('hitem3d (1).glb', 4.6, 46000, 2048), 'super': ('hitem3d (2).glb', 4.58, 46000, 2048),
+        'pickup': ('hitem3d (3).glb', 5.6, 16000, 1024), 'sedan': ('hitem3d (4).glb', 4.8, 14000, 1024)}
+WHEEL_TRIS, LOD_TRIS = 2600, 2600
+OUTDIR, KIND = args[0], args[1]
+os.makedirs(OUTDIR, exist_ok=True)
+SRC = [(KIND, CARS[KIND][0], CARS[KIND][1])]
+BODY_TRIS, TEX = CARS[KIND][2], CARS[KIND][3]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -65,7 +72,7 @@ for kind, fn, length in SRC:
             Rs.append((d * d + h * h) / (2 * h))
         print('  R fits', kind, tag, [round(r, 3) for r in Rs], 'z0', round(z0, 3))
         R = float(np.median(Rs)) if Rs else 0.34
-        R = min(max(R, 0.3), 0.4)
+        R = min(max(R, 0.3), 0.48)
         wheels[tag] = (xc, yc, R, z0)
     # make both axles symmetric (average left/right) and share one radius per axle
     for a, b in (('fl', 'fr'), ('rl', 'rr')):
@@ -122,35 +129,45 @@ for kind, fn, length in SRC:
             if n.type == 'TEX_IMAGE' and n.image and n.image.size[0] > TEX:
                 n.image.scale(TEX, TEX); n.image.name = kind + '_tex'
         m.name = kind + '_skin'
-    made += [o.name] + [w.name for w in wobjs.values()]
+    # far-away model: body + wheels in one cheap mesh
+    cps = []
+    for ob in [o] + list(wobjs.values()):
+        c2 = ob.copy(); c2.data = ob.data.copy(); bpy.context.scene.collection.objects.link(c2); cps.append(c2)
+    bpy.ops.object.select_all(action='DESELECT')
+    for c2 in cps: c2.select_set(True)
+    bpy.context.view_layer.objects.active = cps[0]; bpy.ops.object.join(); lod = cps[0]; lod.name = kind + '_lod'
+    decimate(lod, LOD_TRIS)
+    made += [o.name, lod.name] + [w.name for w in wobjs.values()]
     info[kind] = wheels
     print('CAR', kind, 'body tris', len(o.data.polygons), 'wheels', {k: len(w.data.polygons) for k, w in wobjs.items()})
 
 bpy.ops.object.select_all(action='DESELECT')
 for n in made: bpy.data.objects[n].select_set(True)
-kw = dict(filepath=args[0], export_format='GLB', use_selection=True, export_apply=True, export_yup=True)
+OUT = os.path.join(OUTDIR, KIND + '.glb')
+kw = dict(filepath=OUT, export_format='GLB', use_selection=True, export_apply=True, export_yup=True)
 try:
     bpy.ops.export_scene.gltf(**kw, export_image_format='JPEG', export_jpeg_quality=82)
 except TypeError:
     bpy.ops.export_scene.gltf(**kw)
-print('HICARS_OK', made, os.path.getsize(args[0]))
+print('HICARS_OK', made, os.path.getsize(OUT))
 
-if len(args) > 1:
+if len(args) > 2:
     sc = bpy.context.scene
     sc.render.engine = 'BLENDER_EEVEE' if 'BLENDER_EEVEE' in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items] else 'BLENDER_EEVEE_NEXT'
     sc.render.resolution_x, sc.render.resolution_y = 1500, 620
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs['Strength'].default_value = 1.0
     bpy.ops.object.light_add(type='SUN', rotation=(0.9, 0.2, 0.8)); bpy.context.object.data.energy = 3
     bpy.ops.mesh.primitive_plane_add(size=80, location=(0, 0, 0))
-    for i, kind in enumerate(['gt', 'proto', 'super']):
-        off = Vector(((i - 1) * 3.0, 0, 0))
+    lodo = bpy.data.objects[KIND + '_lod']; lodo.location.x += 3.0
+    for i, kind in enumerate([KIND]):
+        off = Vector((0, 0, 0))
         for n in made:
             if n.startswith(kind + '_'): bpy.data.objects[n].location += off
         # spin the wheels a bit so a bad cut shows up as a wobble/gap
         for n in made:
             if n.startswith(kind + '_w_'): bpy.data.objects[n].rotation_euler = (0.6, 0, 0)
-    for name, loc, look in (('front', (7.0, -9.0, 2.4), (0, 0, 0.5)), ('side', (14.0, 0.0, 1.2), (0, 0, 0.5)), ('rear', (-7.0, 9.0, 2.6), (0, 0, 0.5))):
+    for name, loc, look in (('front', (6.0, -7.5, 2.4), (1.5, 0, 0.6)), ('side', (12.0, 0.0, 1.3), (1.5, 0, 0.6)), ('rear', (-4.5, 7.5, 2.6), (1.5, 0, 0.6))):
         bpy.ops.object.camera_add(location=loc); cam = bpy.context.object
         cam.rotation_euler = (Vector(look) - cam.location).to_track_quat('-Z', 'Y').to_euler(); cam.data.lens = 40; sc.camera = cam
-        sc.render.filepath = os.path.join(os.path.abspath(args[1]), 'hi_' + name + '.png'); bpy.ops.render.render(write_still=True)
+        sc.render.filepath = os.path.join(os.path.abspath(args[2]), KIND + '_' + name + '.png'); bpy.ops.render.render(write_still=True)
     print('PREVIEW_OK')
