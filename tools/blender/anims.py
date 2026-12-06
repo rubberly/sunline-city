@@ -1,5 +1,6 @@
 # Keyframes Sunline City's character animations on the Mixamo rig and writes one three.js AnimationClip .json per clip.
-#   blender --background --factory-startup --python tools/blender/anims.py -- models/josh.glb models/anim
+#   blender --background --factory-startup --python tools/blender/anims.py -- models/kate.glb models/anim/kate  [previews/]
+# (one run per crew member: josh, sophie, remy, kate, leonard; each has their own style in STYLES)
 #
 # Poses are written as directions in the character's own frame, D(forward, up, right): each limb bone is
 # turned so it points that way (shoulder->elbow, elbow->wrist, hip->knee ...). Units are the rig's (cm).
@@ -20,6 +21,17 @@ for pb in PB:
     pb.rotation_mode = 'QUATERNION'
 FPS = 30
 bpy.context.scene.render.fps = FPS
+upd_ = bpy.context.view_layer.update; upd_()
+HS = PB['Hips'].head.z / 100.9  # rig scale vs Josh (Remy's rig is ~2x); hip moves below are written for Josh
+# each crew member moves their own way (same 12 moves, different style and speed)
+WHO = os.path.splitext(os.path.basename(args[0]))[0]
+STYLES = {
+    'josh':    {'t': 1.0,  'punch': 'jab',   'kick': 'front', 'wave': 'arm',   'hands': 'normal', 'jump': 'normal', 'swing': 'side'},
+    'sophie':  {'t': 0.95, 'punch': 'palm',  'kick': 'snap',  'wave': 'small', 'hands': 'normal', 'jump': 'normal', 'swing': 'side'},
+    'remy':    {'t': 1.2,  'punch': 'hook',  'kick': 'stomp', 'wave': 'big',   'hands': 'normal', 'jump': 'low',    'swing': 'chop'},
+    'kate':    {'t': 0.85, 'punch': 'combo', 'kick': 'high',  'wave': 'two',   'hands': 'normal', 'jump': 'tuck',   'swing': 'side'},
+    'leonard': {'t': 1.1,  'punch': 'jab',   'kick': 'front', 'wave': 'two',   'hands': 'wide',   'jump': 'normal', 'swing': 'side'}}
+ST = STYLES.get(WHO, STYLES['josh'])
 
 F, U, R = Vector((0, -1, 0)), Vector((0, 0, 1)), Vector((-1, 0, 0))  # character forward / up / right in Blender
 AX = {'F': F, 'U': U, 'R': R, 'L': -R}
@@ -63,7 +75,7 @@ def crouch(drop, side):
         a = (lo + hi) / 2
         sb = min(1.0, THIGH * math.sin(a) / SHIN); b = math.asin(sb)
         h = THIGH * math.cos(a) + SHIN * math.cos(b)
-        if (THIGH + SHIN) - h < drop: lo = a
+        if (THIGH + SHIN) - h < drop * HS: lo = a
         else: hi = a
     return D(math.sin(a), -math.cos(a), side), D(-math.sin(b), -math.cos(b), side * 0.5)
 
@@ -79,7 +91,7 @@ def pose(p):
     upd()
     hip = PB['Hips']
     if 'hip' in p:
-        df, du, dr = p['hip']
+        df, du, dr = (v * HS for v in p['hip'])
         m = hip.matrix.copy(); m.translation = m.translation + F * df + U * du + R * dr; hip.matrix = m; upd()
     for ax, ang in p.get('hipRot', []):
         rot_about(hip, AX[ax], ang)
@@ -120,9 +132,9 @@ def clip(name, keys):
         arm.animation_data_create()
     arm.animation_data.action = act
     for t, p in keys:
-        pose(p); key(round(t * FPS))
+        pose(p); key(round(t * ST['t'] * FPS))
     # sample every frame and write the clip in the game's bone frames
-    last = round(keys[-1][0] * FPS)
+    last = round(keys[-1][0] * ST['t'] * FPS)
     times, rot, pos = [], {pb.name: [] for pb in BASE}, []
     for f in range(0, last + 1):
         bpy.context.scene.frame_set(f); upd()
@@ -146,43 +158,85 @@ GUARD = {'L': (D(0.35, -0.9, -0.3), D(0.55, 0.8, 0.22), None), 'R': (D(0.35, -0.
 HOLD = {'L': (D(0.55, -0.75, -0.2), D(0.85, 0.35, 0.38), None), 'R': (D(0.5, -0.78, 0.3), D(0.9, 0.3, -0.25), None)}
 
 # ---------- the clips ----------
-clip('rest', [(0, {'arms': {}, 'legs': {}}), (1 / FPS, {})])
 
-clip('punch', [
-    (0.0, {'arms': GUARD}),
-    (0.16, {'arms': {'L': GUARD['L'], 'R': (D(1, 0.12, -0.04), D(1, 0.1, -0.05), None)}, 'spine': [('U', 0.45)], 'head': [('U', -0.3)]}),
-    (0.3, {'arms': {'L': GUARD['L'], 'R': (D(0.95, 0.05, 0.05), D(0.9, 0.3, -0.1), None)}, 'spine': [('U', 0.25)], 'head': [('U', -0.15)]}),
-    (0.5, {'arms': GUARD})])
+JAB_R = (D(1, 0.12, -0.04), D(1, 0.1, -0.05), None)
+if ST['punch'] == 'hook':  # Remy: a big looping hook
+    clip('punch', [
+        (0.0, {'arms': GUARD}),
+        (0.14, {'arms': {'L': GUARD['L'], 'R': (D(0.1, -0.35, 0.93), D(0.55, 0.45, 0.7), None)}, 'spine': [('U', -0.35)]}),
+        (0.3, {'arms': {'L': GUARD['L'], 'R': (D(0.75, 0.1, 0.62), D(0.55, 0.12, -0.83), None)}, 'spine': [('U', 0.65)], 'head': [('U', -0.35)]}),
+        (0.6, {'arms': GUARD})])
+elif ST['punch'] == 'combo':  # Kate: quick left jab, right cross
+    clip('punch', [
+        (0.0, {'arms': GUARD}),
+        (0.1, {'arms': {'L': (M(JAB_R[0]), M(JAB_R[1]), None), 'R': GUARD['R']}, 'spine': [('U', -0.25)]}),
+        (0.2, {'arms': GUARD}),
+        (0.3, {'arms': {'L': GUARD['L'], 'R': JAB_R}, 'spine': [('U', 0.5)], 'head': [('U', -0.3)]}),
+        (0.5, {'arms': GUARD})])
+else:  # jab (Josh, Leonard) or Sophie's palm strike
+    hand = D(0.35, 0.92, 0) if ST['punch'] == 'palm' else None
+    clip('punch', [
+        (0.0, {'arms': GUARD}),
+        (0.16, {'arms': {'L': GUARD['L'], 'R': (JAB_R[0], JAB_R[1], hand)}, 'spine': [('U', 0.45), ('R', -0.12 if WHO == 'leonard' else 0)], 'head': [('U', -0.3)]}),
+        (0.3, {'arms': {'L': GUARD['L'], 'R': (D(0.95, 0.05, 0.05), D(0.9, 0.3, -0.1), hand)}, 'spine': [('U', 0.25)], 'head': [('U', -0.15)]}),
+        (0.5, {'arms': GUARD})])
 
-clip('kick', [
-    (0.0, {'arms': GUARD}),
-    (0.2, {'arms': GUARD, 'legs': {'R': (D(1, 0.1, 0.05), D(0.1, -1, 0), D(0.6, -0.8, 0))}, 'hipRot': [('R', 0.08)]}),
-    (0.36, {'arms': {'L': (D(0.2, -0.3, -0.9), D(0.4, 0.2, -0.9), None), 'R': (D(-0.3, -0.6, 0.7), D(-0.2, -0.3, 0.9), None)},
-            'legs': {'R': (D(1, 0.38, 0.04), D(1, 0.3, 0.03), D(0.55, 0.8, 0))}, 'hipRot': [('R', 0.32)], 'head': [('R', -0.25)]}),
-    (0.55, {'arms': GUARD, 'legs': {'R': (D(1, 0.1, 0.05), D(0.1, -1, 0), D(0.6, -0.8, 0))}, 'hipRot': [('R', 0.08)]}),
-    (0.8, {'arms': GUARD})])
+KICK = {  # chamber (knee up) and full extension for each style: (thigh, shin, foot, lean back)
+    'front': ((D(1, 0.1, 0.05), D(0.1, -1, 0), D(0.6, -0.8, 0)), (D(1, 0.38, 0.04), D(1, 0.3, 0.03), D(0.55, 0.8, 0)), 0.32),
+    'snap':  ((D(1, -0.15, 0.05), D(0.05, -1, 0), D(0.7, -0.7, 0)), (D(1, 0.02, 0.04), D(1, -0.05, 0.03), D(0.9, 0.4, 0)), 0.18),
+    'high':  ((D(0.85, 0.45, 0.05), D(-0.1, -1, 0), D(0.6, -0.8, 0)), (D(0.75, 0.66, 0.04), D(0.7, 0.71, 0.03), D(0.3, 0.95, 0)), 0.5)}
+if ST['kick'] == 'stomp':  # Remy: knee up high, then a heavy forward stomp
+    th_s, sh_s = crouch(12, 0.08)
+    clip('kick', [
+        (0.0, {'arms': GUARD}),
+        (0.25, {'arms': GUARD, 'legs': {'R': (D(0.8, 0.55, 0.08), D(0.15, -1, 0), D(0.8, -0.6, 0))}, 'hipRot': [('R', 0.12)]}),
+        (0.4, {'hip': (6, -12, 0), 'arms': {'L': (D(0.3, -0.5, -0.8), D(0.5, 0.1, -0.85), None), 'R': (D(0.3, -0.5, 0.8), D(0.5, 0.1, 0.85), None)},
+               'legs': {'R': (D(0.75, -0.66, 0.08), D(0.2, -0.98, 0), D(0.9, -0.4, 0)), 'L': (th_s, sh_s, None)}, 'spine': [('L', 0.25)]}),
+        (0.8, {'arms': GUARD})])
+else:
+    ch, ex, lean = KICK[ST['kick']]
+    clip('kick', [
+        (0.0, {'arms': GUARD}),
+        (0.2, {'arms': GUARD, 'legs': {'R': ch}, 'hipRot': [('R', 0.08)]}),
+        (0.36, {'arms': {'L': (D(0.2, -0.3, -0.9), D(0.4, 0.2, -0.9), None), 'R': (D(-0.3, -0.6, 0.7), D(-0.2, -0.3, 0.9), None)},
+                'legs': {'R': ex}, 'hipRot': [('R', lean)], 'head': [('R', -0.25)]}),
+        (0.55, {'arms': GUARD, 'legs': {'R': ch}, 'hipRot': [('R', 0.08)]}),
+        (0.8, {'arms': GUARD})])
 
 clip('push', [
     (0.0, {'arms': {'L': (D(0.25, -0.9, -0.35), D(0.6, 0.6, 0.45), None), 'R': (D(0.25, -0.9, 0.35), D(0.6, 0.6, -0.45), None)}}),
     (0.2, {'arms': {'L': (D(1, 0.12, -0.2), D(1, 0.15, -0.05), D(0.4, 0.9, 0)), 'R': (D(1, 0.12, 0.2), D(1, 0.15, 0.05), D(0.4, 0.9, 0))}, 'spine': [('R', -0.25)]}),
     (0.55, {'arms': RELAX})])
 
-W1 = (D(0.15, 0.55, 0.82), D(0.05, 1, 0.3), None)
-W2 = (D(0.15, 0.55, 0.82), D(0.05, 0.92, -0.38), None)
-clip('wave', [(0.0, {'arms': {'R': W1}, 'head': [('U', -0.15)]}), (0.3, {'arms': {'R': W2}}), (0.6, {'arms': {'R': W1}}), (0.9, {'arms': {'R': W2}}), (1.2, {'arms': {'R': W1}, 'head': [('U', -0.15)]})])
+WAVE = {  # upper arm, forearm one way, forearm the other way
+    'arm':   (D(0.15, 0.55, 0.82), D(0.05, 1, 0.3), D(0.05, 0.92, -0.38)),
+    'small': (D(0.3, -0.45, 0.84), D(0.12, 1, 0.22), D(0.12, 0.95, -0.3)),
+    'big':   (D(0.1, 0.9, 0.42), D(0.0, 1, 0.55), D(0.0, 1, -0.35)),
+    'two':   (D(0.15, 0.6, 0.78), D(0.05, 1, 0.35), D(0.05, 0.92, -0.4))}
+ua, f1, f2 = WAVE[ST['wave']]
+def wv(fa):
+    a = {'R': (ua, fa, None)}
+    if ST['wave'] == 'two':  # both hands, mirrored and out of step
+        a['L'] = (M(ua), M(f2 if fa is f1 else f1), None)
+    return {'arms': a, 'head': [('U', -0.15 if ST['wave'] != 'two' else 0)]}
+clip('wave', [(0.0, wv(f1)), (0.3, wv(f2)), (0.6, wv(f1)), (0.9, wv(f2)), (1.2, wv(f1))])
 
-H_L = (D(0.12, 0.42, -0.9), D(0.12, 1, -0.08), None)
+H_L = (D(0.12, 0.42, -0.9), D(0.12, 1, -0.08), None) if ST['hands'] == 'normal' else (D(0.15, 0.68, -0.72), D(0.05, 1, -0.25), None)
+H_L2 = (D(0.12, 0.47, -0.88), D(0.1, 1, -0.12), None) if ST['hands'] == 'normal' else (D(0.15, 0.75, -0.65), D(0.05, 1, -0.3), None)
 clip('handsup', [(0.0, {'arms': {'L': H_L, 'R': (M(H_L[0]), M(H_L[1]), None)}}),
-                 (1.0, {'arms': {'L': (D(0.12, 0.47, -0.88), D(0.1, 1, -0.12), None), 'R': (M(D(0.12, 0.47, -0.88)), M(D(0.1, 1, -0.12)), None)}, 'head': [('U', 0.2)]}),
+                 (1.0, {'arms': {'L': H_L2, 'R': (M(H_L2[0]), M(H_L2[1]), None)}, 'head': [('U', 0.2)]}),
                  (2.0, {'arms': {'L': H_L, 'R': (M(H_L[0]), M(H_L[1]), None)}})])
 
-th, sh = crouch(18, -0.06); th2, sh2 = crouch(18, 0.06)
+dip = {'low': 10, 'tuck': 24}.get(ST['jump'], 18)
+th, sh = crouch(dip, -0.06); th2, sh2 = crouch(dip, 0.06)
+AIR = ({'L': (D(0.85, 0.5, -0.1), D(-0.75, -0.65, 0), None), 'R': (D(0.85, 0.5, 0.1), D(-0.75, -0.65, 0), None)} if ST['jump'] == 'tuck'
+       else {'L': (D(0.75, -0.65, -0.08), D(-0.4, -0.9, 0), None), 'R': (D(0.55, -0.83, 0.08), D(-0.6, -0.8, 0), None)})
 clip('jump', [
-    (0.0, {'hip': (-4, -18, 0), 'legs': {'L': (th, sh, None), 'R': (th2, sh2, None)}, 'spine': [('R', -0.3)], 'arms': {'L': (D(-0.5, -0.85, -0.1), D(-0.3, -0.95, 0), None), 'R': (D(-0.5, -0.85, 0.1), D(-0.3, -0.95, 0), None)}}),
+    (0.0, {'hip': (-4, -dip, 0), 'legs': {'L': (th, sh, None), 'R': (th2, sh2, None)}, 'spine': [('R', -0.3)], 'arms': {'L': (D(-0.5, -0.85, -0.1), D(-0.3, -0.95, 0), None), 'R': (D(-0.5, -0.85, 0.1), D(-0.3, -0.95, 0), None)}}),
     (0.14, {'hip': (0, 4, 0), 'arms': {'L': (D(0.5, 0.85, -0.15), D(0.3, 0.95, -0.05), None), 'R': (D(0.5, 0.85, 0.15), D(0.3, 0.95, 0.05), None)},
             'legs': {'L': (D(0.0, -1, -0.05), D(-0.05, -1, 0), D(0.3, -0.95, 0)), 'R': (D(0.0, -1, 0.05), D(-0.05, -1, 0), D(0.3, -0.95, 0))}}),
-    (0.4, {'arms': {'L': (D(0.3, 0.3, -0.9), D(0.5, 0.6, -0.6), None), 'R': (D(0.3, 0.3, 0.9), D(0.5, 0.6, 0.6), None)},
-           'legs': {'L': (D(0.75, -0.65, -0.08), D(-0.4, -0.9, 0), None), 'R': (D(0.55, -0.83, 0.08), D(-0.6, -0.8, 0), None)}}),
+    (0.4, {'hip': (0, 12 if ST['jump'] == 'tuck' else 0, 0), 'arms': {'L': (D(0.3, 0.3, -0.9), D(0.5, 0.6, -0.6), None), 'R': (D(0.3, 0.3, 0.9), D(0.5, 0.6, 0.6), None)},
+           'legs': AIR}),
     (0.7, {'arms': {'L': (D(0.2, 0.0, -1), D(0.4, 0.3, -0.85), None), 'R': (D(0.2, 0.0, 1), D(0.4, 0.3, 0.85), None)},
            'legs': {'L': (D(0.35, -0.94, -0.06), D(-0.2, -0.98, 0), None), 'R': (D(0.25, -0.97, 0.06), D(-0.3, -0.95, 0), None)}})])
 
@@ -218,6 +272,11 @@ SW = [
     {'spine': [('U', -0.75)], 'head': [('U', 0.55)], 'arms': {'R': (D(-0.15, -0.55, 0.82), D(0.3, 0.9, -0.3), None), 'L': (D(0.75, -0.35, 0.55), D(-0.1, 0.55, 0.83), None)}},
     {'spine': [('U', 0.3)], 'head': [('U', -0.2)], 'arms': {'R': (D(0.9, -0.3, 0.3), D(0.97, -0.15, 0.15), None), 'L': (D(0.9, -0.35, 0.1), D(0.95, -0.15, 0.3), None)}},
     {'spine': [('U', 0.85)], 'head': [('U', -0.6)], 'arms': {'R': (D(0.6, 0.1, -0.75), D(0.3, 0.4, -0.86), None), 'L': (D(0.3, -0.25, -0.9), D(-0.2, 0.5, -0.84), None)}}]
+if ST['swing'] == 'chop':  # Remy: bat raised overhead, chopped straight down
+    SW = [
+        {'spine': [('R', 0.15)], 'arms': {'R': (D(0.15, 0.85, 0.35), D(-0.35, 0.92, 0.1), None), 'L': (D(0.25, 0.8, 0.1), D(-0.3, 0.9, 0.3), None)}},
+        {'spine': [('L', 0.35)], 'head': [('L', 0.2)], 'arms': {'R': (D(0.95, -0.2, 0.15), D(0.85, -0.5, 0.05), None), 'L': (D(0.95, -0.25, 0.0), D(0.85, -0.5, 0.15), None)}},
+        {'spine': [('L', 0.45)], 'arms': {'R': (D(0.45, -0.88, 0.15), D(0.3, -0.95, 0.0), None), 'L': (D(0.45, -0.88, 0.0), D(0.3, -0.95, 0.1), None)}}]
 clip('swing', [(0.0, SW[0]), (0.22, SW[0]), (0.32, SW[1]), (0.46, SW[2]), (0.62, {'spine': [('U', 0.3)], 'arms': GUARD})])
 
 clip('reload', [
@@ -237,12 +296,13 @@ if len(args) > 2:
     sc.render.resolution_x, sc.render.resolution_y = 360, 420
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.75, 0.8, 0.86, 1)
     bpy.ops.object.light_add(type='SUN', rotation=(0.7, 0.2, 0.9)); bpy.context.object.data.energy = 4
-    bpy.ops.mesh.primitive_plane_add(size=600)
-    bpy.ops.object.camera_add(location=(-260, -330, 150)); cam = bpy.context.object
-    cam.rotation_euler = (Vector((0, 0, 85)) - cam.location).to_track_quat('-Z', 'Y').to_euler(); cam.data.lens = 40; sc.camera = cam
-    shots = {'punch': 0.16, 'kick': 0.36, 'push': 0.2, 'wave': 0.3, 'handsup': 1.0, 'jump': 0.4, 'fall': 0.4, 'knockout': 0.85, 'getup': 0.95, 'stagger': 0.12, 'swing': 0.22, 'reload': 0.35}
+    bpy.ops.mesh.primitive_plane_add(size=600 * HS)
+    bpy.ops.object.camera_add(location=(-260 * HS, -330 * HS, 150 * HS)); cam = bpy.context.object
+    cam.rotation_euler = (Vector((0, 0, 85 * HS)) - cam.location).to_track_quat('-Z', 'Y').to_euler(); cam.data.lens = 40; sc.camera = cam
+    cam.data.clip_end = 5000 * HS
+    shots = {'punch': 0.3 if ST['punch'] in ('hook', 'combo') else 0.16, 'kick': 0.36, 'push': 0.2, 'wave': 0.3, 'handsup': 1.0, 'jump': 0.4, 'fall': 0.4, 'knockout': 0.85, 'getup': 0.95, 'stagger': 0.12, 'swing': 0.22, 'reload': 0.35}
     for n, t in shots.items():
         arm.animation_data.action = bpy.data.actions[n]
-        sc.frame_set(round(t * FPS)); sc.render.filepath = os.path.join(os.path.abspath(args[2]), n + '.png')
+        sc.frame_set(round(t * ST['t'] * FPS)); sc.render.filepath = os.path.join(os.path.abspath(args[2]), n + '.png')
         bpy.ops.render.render(write_still=True)
     print('PREVIEWS_OK')

@@ -2426,6 +2426,33 @@ function wheelGeo(r){
   for(const sx of [-0.11,0.11])for(let k=0;k<5;k++)rp.push(part(HB.box,0xffffff,sx,0,0,k*Math.PI*2/5,0,0,0.03,r*1.2,0.08));
   return wheelGeoCache[r]={tire,rim:mergeParts(rp)};
 }
+
+// ---------- Blender car models (tools/blender/cars.py -> models/cars.glb): smooth bodies, real wheel arches, wrap-round lamps,
+// mirrors, seams, interiors and multi-spoke wheels. Swapped into each car's existing meshes, so paint, extras, doors and LOD keep working.
+var CARM={ready:false,kinds:{},wheel:null,chrome:null,inner:null};
+function carGeoMerge(list,cols){if(!list.length)return null;let nv=0;for(const g of list)nv+=g.attributes.position.count;const pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),uv=new Float32Array(nv*2),col=new Float32Array(nv*3).fill(1),idx=[];let o=0,li=0;const cc=new THREE.Color();
+  for(const g0 of list){if(cols&&cols[li]!=null){cc.setHex(cols[li]);for(let i=0;i<g0.attributes.position.count;i++){col[(o+i)*3]=cc.r;col[(o+i)*3+1]=cc.g;col[(o+i)*3+2]=cc.b;}}li++;const g=g0.index?g0:g0;const p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv;pos.set(p.array,o*3);if(n)nor.set(n.array,o*3);if(u)uv.set(u.array,o*2);
+    if(g.index){for(let i=0;i<g.index.count;i++)idx.push(g.index.getX(i)+o);}else{for(let i=0;i<p.count;i++)idx.push(i+o);}o+=p.count;}
+  const out=new THREE.BufferGeometry();out.setAttribute('position',new THREE.BufferAttribute(pos,3));out.setAttribute('normal',new THREE.BufferAttribute(nor,3));out.setAttribute('uv',new THREE.BufferAttribute(uv,2));out.setAttribute('color',new THREE.BufferAttribute(col,3));out.setIndex(idx);out.computeBoundingSphere();return out;}
+function carModelLoad(){if(!THREE.GLTFLoader)return;new THREE.GLTFLoader().load('models/cars.glb',gl=>{try{
+  const root=gl.scene;root.updateMatrixWorld(true);const inv=new THREE.Matrix4(),m=new THREE.Matrix4();
+  const parts=node=>{const by={};inv.copy(node.matrixWorld).invert();node.traverse(o=>{if(!o.isMesh)return;const mats=Array.isArray(o.material)?o.material:[o.material];const k=(mats[0]&&mats[0].name)||'paint';m.multiplyMatrices(inv,o.matrixWorld);const g=o.geometry.clone();g.applyMatrix4(m);(by[k]=by[k]||[]).push(g);});
+    const r={};for(const k in by)r[k]=carGeoMerge(by[k]);return r;};
+  for(const node of root.children){const n=node.name;if(n==='wheel_tire'||n==='wheel_rim')continue;if(/_door$/.test(n))continue;
+    const door=root.children.find(q=>q.name===n+'_door');CARM.kinds[n]={p:parts(node),door:door?parts(door):null};}
+  const tn=root.children.find(q=>q.name==='wheel_tire'),rn=root.children.find(q=>q.name==='wheel_rim');
+  if(tn&&rn){const tp=parts(tn),rp=parts(rn);const tread=tp.tread,wall=tp.wall;if(tread&&wall){const t=carGeoMerge([tread,wall]);t.clearGroups();t.addGroup(0,tread.index.count,0);t.addGroup(tread.index.count,wall.index.count,1);CARM.wheel={tire:t,rim:carGeoMerge([rp.rim,rp.trim].filter(Boolean))};}}
+  CARM.chrome=envMat(new THREE.MeshStandardMaterial({color:0xe6e8ea,metalness:1,roughness:0.12}),1.2);CARM.inner=new THREE.MeshLambertMaterial({color:0x1e1f22});
+  CARM.ready=true;let n=0;for(const c of cars)if(carUpgrade(c))n++;console.log('car models',Object.keys(CARM.kinds).join(','),'upgraded',n);}catch(e){console.warn('cars.glb',e);}},undefined,()=>{});}
+function carUpgrade(c){if(!CARM.ready||c.cm||c.boat||c.moto||!c.body)return false;const base=c.kind==='taxi'?'sedan':c.kind,K=CARM.kinds[base],G=carGeoCache[base];if(!K||!G)return false;const P=K.p;
+  for(const ch of c.mesh.children){if(!ch.isMesh)continue;
+    if(ch===c.body&&P.paint)ch.geometry=P.paint;else if(ch.geometry===G.glass&&P.glass)ch.geometry=P.glass;else if(ch.geometry===G.trim&&P.trim)ch.geometry=K.trimGap||(K.trimGap=carGeoMerge([P.trim,P.gap].filter(Boolean),[0x18191b,0x0b0b0c]));
+    else if(ch.geometry===G.head&&P.head)ch.geometry=P.head;else if(ch.geometry===G.tail&&P.tail)ch.geometry=P.tail;}
+  const add=(geo,mat,sh)=>{if(!geo)return;const me=new THREE.Mesh(geo,mat);me.castShadow=!!sh;if(c.mesh.children.some(q=>q.userData.kHide))me.visible=!c.kn;if(c.kn){me.visible=false;me.userData.kHide=true;}c.mesh.add(me);};
+  add(P.chrome,CARM.chrome,false);add(P.interior,CARM.inner,false);
+  if(c.doorL&&K.door){const D=K.door,kids=c.doorL.children.filter(q=>q.isMesh);for(const q of kids){q.position.set(0,0,0);if(q.material===M.glass){if(D.glass)q.geometry=D.glass;}else if(D.paint)q.geometry=D.paint;}}
+  if(CARM.wheel){const T=CAR_TYPES[base];for(const w of c.wheels){if(!w.isMesh||w.geometry.type!=='CylinderGeometry')continue;w.geometry=CARM.wheel.tire;w.scale.setScalar(T.R/0.36);const r=w.children.find(q=>q.isMesh);if(r)r.geometry=CARM.wheel.rim;}}
+  c.cm=true;return true;}
 const SIREN_BAR=new THREE.BoxGeometry(0.5,0.16,0.28);
 const cars=[];
 var c_plateG=null;
@@ -2458,7 +2485,7 @@ function spawnCar(x,z,h,mode,police,forceKind){
   {const cb=new THREE.Mesh(BLOB_GEO,BLOB_MAT);cb.scale.set(2.9,1,5.6);cb.position.y=0.05;cb.renderOrder=1;g.add(cb);}
   {if(!window.__plateMats){window.__plateMats=[0,1,2,3].map(()=>{const t=canvasTex(128,64,(cx,w,hh)=>{cx.fillStyle='#f4f2ea';cx.fillRect(0,0,w,hh);cx.fillStyle='#e07a1f';cx.font='bold 11px Arial';cx.textAlign='center';cx.fillText('SUNLINE STATE',w/2,13);cx.fillStyle='#1d3557';cx.font='bold 26px Arial';const L3='ABCDEFGHJKLMNPRSTUVWXYZ';cx.fillText(L3[randi(0,22)]+L3[randi(0,22)]+L3[randi(0,22)]+' '+randi(100,999),w/2,46);cx.strokeStyle='#1d3557';cx.lineWidth=2;cx.strokeRect(2,2,w-4,hh-4);});return new THREE.MeshLambertMaterial({map:t});});window.__plateG=new THREE.PlaneGeometry(0.5,0.12);}
    const pm=pick(window.__plateMats);const rp=new THREE.Mesh(window.__plateG,pm);rp.position.set(0,T.ty-0.3,-T.L-0.112);rp.rotation.y=Math.PI;g.add(rp);const fp=new THREE.Mesh(window.__plateG,pm);fp.position.set(0,T.sill+0.2,T.L+0.112);g.add(fp);}
-  g.position.set(x,0,z);g.rotation.order='YXZ';g.rotation.y=h;scene.add(g);if(c_plateG){carPlates(c,c_plateG);c_plateG=null;}cars.push(c);if(GX&&GX.addDriver&&/traffic|hwy|rural|police|race/.test(mode))GX.addDriver(c);if(KN&&KN.ready&&(!forceKind||mode==='race')&&mode!=='police'&&Math.random()<(mode==='race'?0.6:0.4)){const nm=knPickCar(mode);if(KN_SPECIAL.test(nm))knCar(c,nm);}return c;
+  g.position.set(x,0,z);g.rotation.order='YXZ';g.rotation.y=h;scene.add(g);if(c_plateG){carPlates(c,c_plateG);c_plateG=null;}cars.push(c);if(CARM&&CARM.ready)carUpgrade(c);if(GX&&GX.addDriver&&/traffic|hwy|rural|police|race/.test(mode))GX.addDriver(c);if(KN&&KN.ready&&(!forceKind||mode==='race')&&mode!=='police'&&Math.random()<(mode==='race'?0.6:0.4)){const nm=knPickCar(mode);if(KN_SPECIAL.test(nm))knCar(c,nm);}return c;
 }
 function removeCar(c){scene.remove(c.mesh);const i=cars.indexOf(c);if(i>=0)cars.splice(i,1);}
 function wreckCar(c){
@@ -4262,15 +4289,14 @@ addEventListener('keydown',e=>{if(e.repeat||!S.started||S.paused)return;
 function updateGTA(dt){if(GX.lastT!=null&&S.time<GX.lastT)GX.fogDay=Math.random()<0.45?rand(0.5,1):0;GX.lastT=S.time;updateSound(dt);updateTraffic(dt);updateLooks(dt);updateHeli(dt);}
 
 // ---------- realistic Mixamo people: Josh is you; the people nearest you become real 3D humans with motion-captured animation ----------
-const AV={xraw:{},ready:false,models:{},clips:{},pool:[],josh:null,cap:12,t:0,shown:false};
+const AV={xraw:{},cl:{},ready:false,models:{},clips:{},pool:[],josh:null,cap:12,t:0,shown:false};
 function avLoad(){if(!THREE.GLTFLoader||!THREE.SkeletonUtils)return;const L=new THREE.GLTFLoader(),base='models/',names=['josh','sophie','remy','kate','leonard'],anims=['walk','idle','run','injured','swim','tread','enter','exit'];
   let pending=names.length+anims.length;const done=()=>{if(--pending===0)avReady();};
   for(const n of names)L.load(base+n+'.glb',g=>{const root=g.scene;root.traverse(o=>{if(o.name)o.name=o.name.replace(/^mixamorigd*/,'');if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{if(m&&m.isMeshStandardMaterial){m.envMap=ENV;m.envMapIntensity=0.3;m.roughness=0.7;if(m.map){m.map.encoding=THREE.LinearEncoding;m.map.needsUpdate=true;}if(m.userData&&m.userData.tex&&!m.map){AV.texL=AV.texL||new THREE.TextureLoader();AV.texL.load(base+m.userData.tex,t=>{t.encoding=THREE.LinearEncoding;m.map=t;m.needsUpdate=true;});}}});}});
-    const box=new THREE.Box3().setFromObject(root);AV.models[n]={root,h:Math.max(0.01,box.max.y-box.min.y)};if(n==='josh')avXConvert();done();},undefined,()=>done());
-  const FL=new THREE.FileLoader();FL.setResponseType('json');for(const a of anims)FL.load(base+a+'.json',j=>{try{AV.clips[a]=THREE.AnimationClip.parse(j);}catch(e){}done();},undefined,()=>done());
-  for(const a of AV_XAN)FL.load(base+'anim/'+a+'.json',j=>{AV.xraw[a]=j;avXConvert();},undefined,()=>{});}
+    const box=new THREE.Box3().setFromObject(root);AV.models[n]={root,h:Math.max(0.01,box.max.y-box.min.y)};avXLoad(n);done();},undefined,()=>done());
+  const FL=new THREE.FileLoader();FL.setResponseType('json');for(const a of anims)FL.load(base+a+'.json',j=>{try{AV.clips[a]=THREE.AnimationClip.parse(j);}catch(e){}done();},undefined,()=>done());}
 function avMake(name,height){const M=AV.models[name];if(!M)return null;const obj=THREE.SkeletonUtils.clone(M.root);const s=height/M.h;obj.scale.setScalar(s);obj.visible=false;scene.add(obj);
-  const mixer=new THREE.AnimationMixer(obj),act={};for(const k in AV.clips){act[k]=mixer.clipAction(AV.clips[k]);if(AV_ONCE.includes(k.replace(/^u_/,''))){act[k].setLoop(THREE.LoopOnce,1);act[k].clampWhenFinished=true;}}
+  const mixer=new THREE.AnimationMixer(obj),act={};for(const k in AV.clips){if(AV_XAN.includes(k.replace(/^u_/,'')))continue;act[k]=mixer.clipAction(avLoco(name,k));if(AV_ONCE.includes(k.replace(/^u_/,''))){act[k].setLoop(THREE.LoopOnce,1);act[k].clampWhenFinished=true;}}
   return{obj,mixer,act,cur:null,name,ped:null,lx:0,lz:0,sp:0};}
 function avPlay(a,k,fade){const n=avAct(a,k);if(!n)return;if(a.cur===k)return;n.reset().setEffectiveWeight(1).play();if(a.cur&&a.act[a.cur])a.act[a.cur].crossFadeTo(n,fade==null?0.25:fade,false);a.cur=k;}
 function avPick(list){const me=typeof CREW!=="undefined"?crewCurId():"josh";const ok=list.filter(n=>AV.models[n]&&n!==me);return ok.length?pick(ok):pick(Object.keys(AV.models).filter(n=>n!=="josh"&&n!==me));}
@@ -4283,8 +4309,16 @@ const AV_UP=['punch','push','swing','reload','wave','handsup'];
 const AV_ONCE=['enter','exit','punch','kick','push','jump','knockout','getup','stagger','swing','reload'];
 const AV_PED=/walk|stroll|flee|chat|wait|copchase|return|down|getup|stagger/,AV_LIE=/^(down|getup|stagger)$/;
 // Blender clips store each bone's world-space turn from rest; rebuild local rotations against the real skeleton
-function avXConvert(){const M=AV.models.josh;if(!M)return;const root=M.root;
-  for(const a in AV.xraw){const j=AV.xraw[a];delete AV.xraw[a];try{
+// each crew member has their own set (models/anim/<name>/), made for their own rig and style
+function avXLoad(n){const FL=new THREE.FileLoader();FL.setResponseType('json');for(const a of AV_XAN)FL.load('models/anim/'+n+'/'+a+'.json',j=>{(AV.xraw[n]=AV.xraw[n]||{})[a]=j;avXConvert(n);},undefined,()=>{});}
+function avClip(a,k){const b=k.replace(/^u_/,'');if(AV_XAN.includes(b)){const s=AV.cl[a.name];return s&&s[k]||null;}return avLoco(a.name,k);}
+function avHipY(n){const M=AV.models[n];if(!M)return 0;const H=THREE.PropertyBinding.findNode(M.root,'Hips');return H?H.position.y:0;}
+function avLoco(n,k){const c=AV.clips[k];if(!c||n==='josh')return c||null;AV.loco=AV.loco||{};const key=n+'/'+k;if(AV.loco[key])return AV.loco[key];
+  const r=avHipY(n)/(avHipY('josh')||1);if(!(r>0)||Math.abs(r-1)<0.02)return AV.loco[key]=c;
+  const cc=c.clone();for(const t of cc.tracks)if(t.name==='Hips.position'){const v=t.values.slice();for(let i=0;i<v.length;i++)v[i]*=r;t.values=v;}return AV.loco[key]=cc;}
+function avDur(k,def){const c=AV.josh&&avClip(AV.josh,k);return c?c.duration:def;}
+function avXConvert(n){const M=AV.models[n];if(!M||!AV.xraw[n])return;const root=M.root,RAW=AV.xraw[n],OUT=AV.cl[n]=AV.cl[n]||{};
+  for(const a in RAW){const j=RAW[a];delete RAW[a];try{
     root.updateMatrixWorld(true);const rq=new THREE.Quaternion();root.getWorldQuaternion(rq);const rInv=rq.clone().invert();
     const qt={},nodes={},rest={};for(const t of j.tracks)if(t.type==='quaternion'){const n=t.name.split('.')[0],o=THREE.PropertyBinding.findNode(root,n);if(o&&o!==root){qt[n]=t;nodes[n]=o;}}
     const depth=o=>{let d=0;while(o.parent){d++;o=o.parent;}return d;},order=Object.keys(nodes).sort((x,y)=>depth(nodes[x])-depth(nodes[y]));
@@ -4297,11 +4331,11 @@ function avXConvert(){const M=AV.models.josh;if(!M)return;const root=M.root;
     if(hp&&H){for(const n of order)nodes[n].quaternion.copy(saved[n]);root.updateMatrixWorld(true);const inv=new THREE.Matrix4().copy(H.parent.matrixWorld).invert().multiply(root.matrixWorld);const vv=new Float32Array(hp.values.length),p=new THREE.Vector3();
       for(let i=0;i<hp.values.length;i+=3){p.set(hp.values[i],hp.values[i+1],hp.values[i+2]).applyMatrix4(inv);vv[i]=p.x;vv[i+1]=p.y;vv[i+2]=p.z;}tracks.unshift(new THREE.VectorKeyframeTrack('Hips.position',hp.times,vv));}
     for(const n of order)nodes[n].quaternion.copy(saved[n]);root.updateMatrixWorld(true);
-    const c=new THREE.AnimationClip(a,j.duration,tracks);AV.clips[a]=c;
-    if(AV_UP.includes(a))AV.clips['u_'+a]=new THREE.AnimationClip('u_'+a,c.duration,tracks.filter(t=>!/^(Hips|LeftUpLeg|LeftLeg|LeftFoot|LeftToe|RightUpLeg|RightLeg|RightFoot|RightToe)/.test(t.name)));
+    const c=new THREE.AnimationClip(a,j.duration,tracks);OUT[a]=c;if(!AV.clips[a])AV.clips[a]=c;
+    if(AV_UP.includes(a))OUT['u_'+a]=new THREE.AnimationClip('u_'+a,c.duration,tracks.filter(t=>!/^(Hips|LeftUpLeg|LeftLeg|LeftFoot|LeftToe|RightUpLeg|RightLeg|RightFoot|RightToe)/.test(t.name)));
   }catch(e){console.warn('clip',a,e);}}}
-function avAct(a,k){if(a.act[k])return a.act[k];const c=AV.clips[k];if(!c)return null;const n=a.mixer.clipAction(c);if(AV_ONCE.includes(k.replace(/^u_/,''))){n.setLoop(THREE.LoopOnce,1);n.clampWhenFinished=true;}a.act[k]=n;return n;}
-function avTrig(k,ts){const J=AV.josh;if(!J||!AV.clips[k]||player.inCar)return;ts=ts||1;const whole=!AV_UP.includes(k);J.ov={k,t:0,d:AV.clips[k].duration,ts,whole};
+function avAct(a,k){if(a.act[k])return a.act[k];const c=avClip(a,k);if(!c)return null;const n=a.mixer.clipAction(c);if(AV_ONCE.includes(k.replace(/^u_/,''))){n.setLoop(THREE.LoopOnce,1);n.clampWhenFinished=true;}a.act[k]=n;return n;}
+function avTrig(k,ts){const J=AV.josh;if(!J||player.inCar)return;const C=avClip(J,k);if(!C)return;ts=ts||1;const whole=!AV_UP.includes(k);J.ov={k,t:0,d:C.duration,ts,whole};
   if(!whole){const A=avAct(J,'u_'+k);if(A){A.reset();A.timeScale=ts;A.play();}}else if(J.cur===k){const A=J.act[k];if(A)A.reset().play();}}
 function avJoshK(J,k,dt,wet){J.fade=undefined;
   if(player.knockT>0&&AV.clips.knockout){J.wasKO=true;J.ov=null;J.fade=0.1;return 'knockout';}
@@ -4336,7 +4370,7 @@ function updateAvatars(dt){if(!AV.ready)return;const t=player.inCar||player;
       if(!a&&AV.pool.length<AV.cap+4){a=avMake(nm,1.62+Math.random()*0.22);if(a)AV.pool.push(a);}if(!a)continue;a.ped=p;p._av=a;a.lx=p.x;a.lz=p.z;a.sp=0;a.cur=null;a.fresh=true;a.obj.visible=true;}}
   for(const a of AV.pool){const p=a.ped;if(!p)continue;if((p.dead&&p.state!=='down')||!AV_PED.test(p.state)){if(!p._cul)p.h.g.visible=true;p._av=null;a.ped=null;a.obj.visible=false;continue;}
     p.h.g.visible=false;const g=p.h.g;const lying=AV_LIE.test(p.state)&&!!AV.clips.knockout;a.obj.position.set(lying?p.x:g.position.x,lying?p.y:g.position.y,lying?p.z:g.position.z);a.obj.rotation.y=g.rotation.y;
-    if(lying){const k=p.state==='down'?'knockout':p.state==='getup'?'getup':'stagger';avPlay(a,k,0.1);const A=a.act[k];if(A){A.timeScale=k==='getup'?1.35:1;if(a.fresh&&k==='knockout'&&p.timer>0.9)A.time=A.getClip().duration;}a.fresh=false;a.lx=p.x;a.lz=p.z;a.mixer.update(dt);continue;}a.fresh=false;
+    if(lying){const k=p.state==='down'?'knockout':p.state==='getup'?'getup':'stagger';avPlay(a,k,0.1);const A=a.act[k];if(A){A.timeScale=k==='getup'?A.getClip().duration/1.1:1;if(a.fresh&&k==='knockout'&&p.timer>0.9)A.time=A.getClip().duration;}a.fresh=false;a.lx=p.x;a.lz=p.z;a.mixer.update(dt);continue;}a.fresh=false;
     const sp=Math.hypot(p.x-a.lx,p.z-a.lz)/Math.max(dt,1e-3);a.lx=p.x;a.lz=p.z;a.sp+=(Math.min(sp,9)-a.sp)*Math.min(1,dt*6);const v=a.sp;
     const k=(p.state==='flee'||v>3.2)?(p.hp<45&&AV.clips.injured?'injured':'run'):v>0.2?'walk':'idle';avPlay(a,k,0.3);const A=a.act[k];if(A)A.timeScale=k==='walk'?clamp(v/1.35,0.6,1.6):k==='run'||k==='injured'?clamp(v/4.6,0.75,1.4):1;
     a.mixer.update(dt);}}
@@ -5274,11 +5308,11 @@ function wpnCycle(dir){const v=wpnInv();const own=WPN_ORDER.filter(k=>v.own[k]);
 function wpnGunSound(d){if(!AC||muted)return;try{const [len0,vol,dec]=d.snd,len=Math.floor(len0*AC.sampleRate),buf=AC.createBuffer(1,len,AC.sampleRate),ch=buf.getChannelData(0);
     for(let i=0;i<len;i++){const k=i/len;ch[i]=(Math.random()*2-1)*Math.pow(1-k,dec)*(k<0.02?k/0.02:1);}
     const src=AC.createBufferSource();src.buffer=buf;const f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=d.paint?1800:3800;const g=AC.createGain();g.gain.value=vol*0.6;src.connect(f);f.connect(g);g.connect(master||AC.destination);src.start();}catch(e){}}
-function wpnReload(){const k=wpnCur(),d=WPN_DEF[k],v=wpnInv();if(d.melee||WPN.reloadT>0)return;if(v.mag[k]>=d.mag||v.ammo[k]<=0)return;WPN.reloadT=d.reload;avTrig('reload',1.3/d.reload);}
+function wpnReload(){const k=wpnCur(),d=WPN_DEF[k],v=wpnInv();if(d.melee||WPN.reloadT>0)return;if(v.mag[k]>=d.mag||v.ammo[k]<=0)return;WPN.reloadT=d.reload;avTrig('reload',avDur('reload',1.3)/d.reload);}
 function wpnTrigger(on){WPN.trig=on;if(!on)return;if(!S.started||S.paused||S.deadT>0||player.inAir)return;const k=wpnCur();
   if(player.inCar){return;}
   if(k==='fists'){punch();return;}
-  if(k==='bat'){if(WPN.swingT<=0){WPN.swingT=0.5;WPN.hit=false;avTrig('swing',1.28);}return;}
+  if(k==='bat'){if(WPN.swingT<=0){WPN.swingT=0.5;WPN.hit=false;avTrig('swing',avDur('swing',0.64)/0.5);}return;}
   wpnFire();}
 // ray from the camera through the crosshair; returns the first person, car, wall or ground it meets
 function wpnRay(o,d,range){let best={t:range,kind:'none'};const t0=Math.max(0,(player.x-o.x)*d.x+((player.y||0)+1.4-o.y)*d.y+(player.z-o.z)*d.z)-0.2,L2=d.x*d.x+d.z*d.z||1e-6;
@@ -5380,7 +5414,7 @@ function stuntSpawn(){try{const back=78;let best=null;for(const r of STUNT.ramps
   if(!best)return false;const r=best.r,h=Math.atan2(r.ux,r.uz),c=spawnCar(best.sx,best.sz,h,'parked',false,'coupe');c.mode='player';c.s=0;c.vx=c.vz=0;player.inCar=c;player.x=c.x;player.z=c.z;player.h=h;player.human.g.visible=false;lookIdle=2;camYaw=h+Math.PI;STUNT.spawn={x:best.sx,z:best.sz,h,id:r.id};
   toast('Stunt jump straight ahead · floor it (W) and hit the ramp · J = try again');return true;}catch(e){return false;}}
 function start(){
-  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();stuntSetup();setTimeout(surfLoad,2500);setTimeout(skyMapLoad,3500);setTimeout(carDetailLoad,3000);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
+  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();stuntSetup();setTimeout(surfLoad,2500);setTimeout(skyMapLoad,3500);setTimeout(carDetailLoad,3000);setTimeout(carModelLoad,2200);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
   {const fb=document.createElement('button');fb.id='freeBtn';fb.textContent='FREE PLAY (B)';fb.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:30;padding:5px 12px;border:0;border-radius:8px;background:rgba(45,211,111,.85);color:#062;font:700 12px Segoe UI,Arial,sans-serif;cursor:pointer';fb.addEventListener('click',e=>{e.stopPropagation();freeToggle();});document.body.appendChild(fb);}
   if(isTouch){$('touch').hidden=false;$('hint').hidden=true;}
   camYaw=player.h+Math.PI;
