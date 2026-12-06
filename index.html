@@ -379,10 +379,38 @@ function deckAt(x,z,y,up,down){let best=null,bd=1e9;
     const h=s.ay+(s.by-s.ay)*clamp(t,0,1),dy=h-y;if(dy>up||dy<-down)continue;if(Math.abs(dy)<bd){bd=Math.abs(dy);best={h,s,lat,t};}}
   if(!best)for(const j of JOINTS){const dx=x-j.x,dz=z-j.z;if(dx*dx+dz*dz>j.r*j.r)continue;const dy=j.y-y;if(dy>up||dy<-down)continue;if(Math.abs(dy)<bd){bd=Math.abs(dy);best={h:j.y,s:j.s,lat:0,t:0};}}
   if(!best)for(const s of MOUNDS){const rx=x-s.ax,rz=z-s.az,t=(rx*s.ux+rz*s.uz)/s.L;if(t<0||t>1)continue;const lat=Math.abs(rx*s.uz-rz*s.ux);const hh=Math.max(0,s.ay+(s.by-s.ay)*t-0.25);if(lat<s.hw||lat>s.hw+hh*2)continue;const h=hh-(lat-s.hw)*0.5,dy=h-y;if(dy>up||dy<-down)continue;if(Math.abs(dy)<bd){bd=Math.abs(dy);best={h,s,lat,t,mound:true};}}
+  if(!best&&IX.ready)best=ixDeck(x,z,y,up,down);
   if(!best&&FLOOR_PLATES){let rb=null;for(const f of FLOOR_PLATES){if(x<f.x0||x>f.x1||z<f.z0||z>f.z1)continue;const fy=f.ramp?f.ramp(x,z):f.y,dy=fy-y;if(dy>up||(dy<-down&&!(f.catch&&f.catch(y))))continue;if(f.ramp){if(!rb||fy>rb.h)rb={h:fy,s:f.s,lat:0,t:0};continue;}if(Math.abs(dy)<bd){bd=Math.abs(dy);best={h:fy,s:f.s,lat:0,t:0};}}if(rb&&(!best||rb.h>=best.h-0.01))best=rb;}
   return best;}
+// ---- Sunline Stack: drivable interchange landmark built from the user's Hitem3D scan (tools/blender/interchange.py).
+// models/ix/ix.bin is a layered height grid (up to K deck surfaces per 1 m cell); models/ix/interchange.glb is the look.
+const IX={x:-870,z:1240,ready:false};
+function ixPick(i,j,y,lo,hi){if(i<0||j<0||i>=IX.NX||j>=IX.NZ)return null;const A=IX.A,P=IX.NX*IX.NZ,b=j*IX.NX+i;let best=null,bd=1e9;
+  for(let k=0;k<IX.K;k++){const v=A[k*P+b];if(!v)break;const h=(v-1)/100+IX.y,dy=h-y;if(dy>hi||dy<-lo)continue;const a=Math.abs(dy);if(a<bd){bd=a;best=h;}}return best;}
+function ixDeck(x,z,y,up,down){if(x<IX.bx0||x>IX.bx1||z<IX.bz0||z>IX.bz1)return null;const fx=(x-IX.x0)/IX.C-0.5,fz=(z-IX.z0)/IX.C-0.5,i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j;
+  const hc=ixPick(Math.round(fx),Math.round(fz),y,down,up);if(hc==null)return null;
+  const c=(a,b)=>{const h=ixPick(a,b,hc,1.2,1.2);return h==null?hc:h;},h00=c(i,j),h10=c(i+1,j),h01=c(i,j+1),h11=c(i+1,j+1);
+  const h=(h00*(1-u)+h10*u)*(1-v)+(h01*(1-u)+h11*u)*v,gx=((h10-h00)*(1-v)+(h11-h01)*v)/IX.C,gz=((h01-h00)*(1-u)+(h11-h10)*u)/IX.C,g=Math.hypot(gx,gz);
+  return{h,s:{ax:0,az:0,ay:0,bx:1,bz:0,by:g,ux:g?gx/g:1,uz:g?gz/g:0,L:1,hw:99,hi:-1,ix:1},lat:0,t:0,ix:true};}
+// barriers: if there is no deck a car-width away (and we are not on a ground-level ramp foot), stop at the edge
+const IX_DIRS=[[1,0],[-1,0],[0,1],[0,-1],[0.707,0.707],[-0.707,0.707],[0.707,-0.707],[-0.707,-0.707]];
+function ixRail(p,r){if(p.y-IX.y<0.9)return null;const d=Math.max(0.8,r*0.6+0.5);let nx=0,nz=0;
+  for(const [dx,dz] of IX_DIRS){const fx=(p.x+dx*d-IX.x0)/IX.C-0.5,fz=(p.z+dz*d-IX.z0)/IX.C-0.5;if(ixPick(Math.round(fx),Math.round(fz),p.y,0.9,0.9)!=null)continue;nx-=dx;nz-=dz;}
+  if(!nx&&!nz)return null;const l=Math.hypot(nx,nz);nx/=l;nz/=l;p.x+=nx*0.12;p.z+=nz*0.12;
+  if(p.vx!=null){const vn=p.vx*nx+p.vz*nz;if(vn<0){p.vx-=nx*vn*1.25;p.vz-=nz*vn*1.25;}}return{x:nx,z:nz};}
+function ixLoad(){
+  fetch('models/ix/ix.bin').then(r=>r.ok?r.arrayBuffer():null).then(buf=>{if(!buf)return;const dv=new DataView(buf);IX.NX=dv.getInt32(0,true);IX.NZ=dv.getInt32(4,true);IX.K=dv.getInt32(8,true);
+    IX.C=dv.getFloat32(20,true);IX.x0=dv.getFloat32(12,true)+IX.x;IX.z0=dv.getFloat32(16,true)+IX.z;IX.A=new Uint16Array(buf,24,IX.K*IX.NX*IX.NZ);IX.y=terrainH(IX.x,IX.z);
+    IX.bx0=IX.x0;IX.bz0=IX.z0;IX.bx1=IX.x0+IX.NX*IX.C;IX.bz1=IX.z0+IX.NZ*IX.C;IX.ready=true;}).catch(e=>console.warn('ix',e));
+  if(!THREE.GLTFLoader)return;const TL=new THREE.TextureLoader(),tex=(n,rgb)=>{const t=TL.load('models/tex/'+n);t.wrapS=t.wrapT=THREE.RepeatWrapping;if(rgb)t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return t;};
+  const MATS={asphalt:new THREE.MeshStandardMaterial({map:tex('asphalt.jpg',1),normalMap:tex('asphalt_n.jpg'),color:0xb4b4b6,roughness:0.82,metalness:0}),
+    concrete:new THREE.MeshStandardMaterial({map:tex('concrete.jpg',1),normalMap:tex('concrete_n.jpg'),color:0xd8d4cc,roughness:0.9,metalness:0}),
+    line:new THREE.MeshStandardMaterial({color:0xf2f0e6,roughness:0.6,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})};
+  new THREE.GLTFLoader().load('models/ix/interchange.glb',gl=>{const root=gl.scene;root.traverse(o=>{if(!o.isMesh)return;const ms=Array.isArray(o.material)?o.material:[o.material];
+      const mm=ms.map(m=>MATS[(m&&m.name||'').replace(/\.\d+$/,'')]||MATS.concrete);o.material=Array.isArray(o.material)?mm:mm[0];o.castShadow=true;o.receiveShadow=true;});
+    root.position.set(IX.x,terrainH(IX.x,IX.z),IX.z);scene.add(root);IX.mesh=root;},undefined,e=>console.warn('ix glb',e));}
 function underHwy(x,z){for(const s of SEGS){const rx=x-s.ax,rz=z-s.az,t=(rx*s.ux+rz*s.uz)/s.L;if(t<0||t>1)continue;if(Math.abs(rx*s.uz-rz*s.ux)<s.hw+3&&s.ay+(s.by-s.ay)*t>2)return true;}return false;}
-function railPush(p,r){let need=null,best=1e9;
+function railPush(p,r){if(p.deck&&p.deck.ix)return ixRail(p,r);let need=null,best=1e9;
   for(const s of SEGS){const rx=p.x-s.ax,rz=p.z-s.az,t=(rx*s.ux+rz*s.uz)/s.L;if(t<-0.02||t>1.02)continue;const h=s.ay+(s.by-s.ay)*clamp(t,0,1);if(Math.abs(h-p.y)>2.5)continue;
     const lat=rx*s.uz-rz*s.ux,over=Math.abs(lat)-(s.hw-0.5-r);if(over<=0)return null;if(over<best&&Math.abs(lat)<s.hw+4){best=over;need={s,lat,over};}}
   if(!need)return null;const sg=Math.sign(need.lat)||1,nx=-sg*need.s.uz,nz=sg*need.s.ux;p.x+=nx*need.over;p.z+=nz*need.over;return{x:nx,z:nz};}
@@ -5590,7 +5618,7 @@ function stuntSpawn(){try{const back=78;let best=null;for(const r of STUNT.ramps
   if(!best)return false;const r=best.r,h=Math.atan2(r.ux,r.uz),c=spawnCar(best.sx,best.sz,h,'parked',false,'coupe');c.mode='player';c.s=0;c.vx=c.vz=0;player.inCar=c;player.x=c.x;player.z=c.z;player.h=h;player.human.g.visible=false;lookIdle=2;camYaw=h+Math.PI;STUNT.spawn={x:best.sx,z:best.sz,h,id:r.id};
   toast('Stunt jump straight ahead · floor it (W) and hit the ramp · J = try again');return true;}catch(e){return false;}}
 function start(){
-  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();stuntSetup();arcSetup();setTimeout(surfLoad,2500);setTimeout(skyMapLoad,3500);setTimeout(carDetailLoad,3000);setTimeout(carModelLoad,2200);setTimeout(superShowcase,1800);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
+  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();stuntSetup();arcSetup();setTimeout(surfLoad,2500);setTimeout(skyMapLoad,3500);setTimeout(carDetailLoad,3000);setTimeout(ixLoad,4000);setTimeout(carModelLoad,2200);setTimeout(superShowcase,1800);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
   {const fb=document.createElement('button');fb.id='freeBtn';fb.textContent='FREE PLAY (B)';fb.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:30;padding:5px 12px;border:0;border-radius:8px;background:rgba(45,211,111,.85);color:#062;font:700 12px Segoe UI,Arial,sans-serif;cursor:pointer';fb.addEventListener('click',e=>{e.stopPropagation();freeToggle();});document.body.appendChild(fb);}
   if(isTouch){$('touch').hidden=false;$('hint').hidden=true;}
   camYaw=player.h+Math.PI;
