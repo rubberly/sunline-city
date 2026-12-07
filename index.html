@@ -1597,19 +1597,22 @@ function updateSignals(dt){SIG.t+=dt;if(SIG.t>SIG_T[SIG.phase]){SIG.t=0;SIG.phas
     trash:{r:0.33,h:1.0,g:mergeParts([P(cyl(0.3,0.27,0.92,14),0x2d4636,0,0.46,0),P(cyl(0.33,0.33,0.07,14),0x1f2622,0,0.95,0),P(cyl(0.31,0.31,0.05,14),0x1f2622,0,0.25,0)])},
     bench:{r:0.55,h:0.9,g:mergeParts([P(HB.box,0x7a5a3a,0,0.45,0.02,0,0,0,1.6,0.06,0.42),P(HB.box,0x7a5a3a,0,0.78,-0.2,-0.15,0,0,1.6,0.32,0.05),
       P(HB.box,0x2b2b2b,-0.68,0.23,0,0,0,0,0.06,0.46,0.4),P(HB.box,0x2b2b2b,0.68,0.23,0,0,0,0,0.06,0.46,0.4),P(HB.box,0x2b2b2b,-0.68,0.62,-0.2,0,0,0,0.06,0.4,0.05),P(HB.box,0x2b2b2b,0.68,0.62,-0.2,0,0,0,0.06,0.4,0.05)])},
+    phone:{r:0.55,h:2.3,g:mergeParts([P(HB.box,0x8a1c1c,0,1.15,-0.42,0,0,0,0.95,2.3,0.08),P(HB.box,0x8a1c1c,-0.45,1.15,0,0,0,0,0.06,2.3,0.9),P(HB.box,0x8a1c1c,0.45,1.15,0,0,0,0,0.06,2.3,0.9),P(HB.box,0x8a1c1c,0,2.28,0,0,0,0,1.0,0.1,0.95),
+      P(HB.box,0xb9d4e0,0,1.35,0.43,0,0,0,0.8,1.5,0.02),P(HB.box,0xf2f2f2,0,2.12,0.45,0,0,0,0.7,0.16,0.02),P(HB.box,0x2b2b2b,0,1.35,-0.34,0,0,0,0.32,0.5,0.1),P(HB.box,0x6a6a6a,0,0.03,0,0,0,0,0.95,0.06,0.9)])},
+    sign:{r:0.12,h:3.2,g:mergeParts([P(cyl(0.05,0.06,3.1,8),0x6d7276,0,1.55,0),P(HB.box,0x1f6b3a,0,3.0,0.45,0,0,0,0.03,0.24,0.9),P(HB.box,0x1f6b3a,0.45,2.72,0,0,0,0,0.9,0.24,0.03),P(HB.box,0xf4f4f4,0,3.0,0.45,0,0,0,0.035,0.05,0.8),P(HB.box,0xf4f4f4,0.45,2.72,0,0,0,0,0.8,0.05,0.035)])},
     news:{r:0.3,h:1.1,g:mergeParts([P(HB.box,0x1f4e9c,0,0.5,0,0,0,0,0.45,0.8,0.4),P(HB.box,0x9fb8c8,0,0.72,0.205,0,0,0,0.34,0.22,0.01),P(HB.box,0x2b2b2b,0,0.05,0,0,0,0,0.4,0.1,0.36)])},
   };
-  const place={hydrant:[],trash:[],bench:[],news:[]};
+  const place={hydrant:[],trash:[],bench:[],news:[],phone:[],sign:[]};
   for(let bi=0;bi<N;bi++)for(let bj=0;bj<N;bj++){const W=blockRect(bi,bj,0).W,L4=4*W;
     const at=(kind,t,inset)=>{const p=perim(bi,bj,t,inset);place[kind].push({x:p.x,z:p.z,yaw:Math.atan2(p.hz,-p.hx)});};
     for(let k=0;k<4;k++){if(Math.random()<0.7)at('trash',k*W+2.6,0.6);if(Math.random()<0.55)at('hydrant',k*W+rand(10,W-10),0.55);}
     for(let k=0;k<randi(1,3);k++)at('bench',rand(6,L4-6),1.0);
-    if(Math.random()<0.5)at('news',rand(6,L4-6),0.7);}
+    if(Math.random()<0.5)at('news',rand(6,L4-6),0.7);if(Math.random()<0.3)at('phone',rand(8,L4-8),0.9);at('sign',W*randi(0,4)+0.9,0.45);}
   BENCHES.push(...place.bench.filter(p=>!underHwy(p.x,p.z)));HYDRANTS=place.hydrant.filter(p=>!underHwy(p.x,p.z));
   for(const kind in PROPS){const list=place[kind],pr=PROPS[kind];if(!list.length)continue;
     const im=new THREE.InstancedMesh(pr.g,HUMAN_MAT,list.length);
     list.forEach((p,k)=>{if(underHwy(p.x,p.z)){m.makeScale(0,0,0);im.setMatrixAt(k,m);return;}e.set(0,p.yaw,0);q.setFromEuler(e);v.set(p.x,0.25,p.z);m.compose(v,q,one);im.setMatrixAt(k,m);
-      addCollider(p.x-pr.r,p.z-pr.r,p.x+pr.r,p.z+pr.r,pr.h);});
+      const cl=addCollider(p.x-pr.r,p.z-pr.r,p.x+pr.r,p.z+pr.r,pr.h);if(kind!=='hydrant')(FURN||(FURN=[])).push({kind,x:p.x,z:p.z,im,k,m:m.clone(),cl,down:0});});
     im.castShadow=true;scene.add(im);}
 }
 const SHIRTS=[0xe9e4da,0x9aa5b1,0x5c6b73,0x7a1f1f,0x2f4858,0xd8c3a5,0x3d5a40,0x8c6a4f,0xc9b79c,0x1f1f1f,0x6d597a,0xb5838d,0x33658a,0xf2e8cf,0xa63d40,0x4f6d7a];
@@ -2711,7 +2714,13 @@ function afterHit(p){
   else{p.state='flee';p.timer=rand(5,8);const t=player.inCar||player;p.fx=t.x;p.fz=t.z;if(Math.random()<0.5)say(p,pick(['Help!','Somebody call the cops!','Get away from me!']));}
 }
 function backToPath(p){if(p.type==='beach'){p.state='beach';p.bt=null;return;}if(p.type==='suburb'&&p.path){const P=p.path,len=Math.hypot(P[2]-P[0],P[3]-P[1]);p.u=clamp(((p.x-P[0])*(P[2]-P[0])+(p.z-P[1])*(P[3]-P[1]))/(len*len),0,1);p.state='stroll';return;}const pr=projectPerim(p.x,p.z);p.bi=pr.bi;p.bj=pr.bj;p.t=pr.t;p.rx=pr.x;p.rz=pr.z;p.state='return';p.off=0;p.offTarget=0;}
-function scareNear(x,z,except){for(const q of peds){if(q===except||q.dead||q.state==='down'||q.state==='getup'||q.state==='fight')continue;if(Math.hypot(q.x-x,q.z-z)<26){q.state='flee';q.timer=rand(4,7);q.fx=x;q.fz=z;}}}
+// a walker reaching a block corner may cross the street on the zebra to the neighbouring block, on the walk phase
+function pedCrossPlan(p,c){const opts=[];const xs=(c===1||c===2)?1:-1,zs=(c===2||c===3)?1:-1;
+  {const bi=p.bi+xs;if(bi>=0&&bi<N)opts.push({bi,bj:p.bj,nc:xs>0?(c===1?0:3):(c===0?1:2),axis:'ns'});}
+  {const bj=p.bj+zs;if(bj>=0&&bj<N)opts.push({bi:p.bi,bj,nc:zs>0?(c===3?0:1):(c===0?3:2),axis:'ew'});}
+  if(!opts.length)return false;const o=pick(opts),W=blockRect(o.bi,o.bj,2).W,a=perim(p.bi,p.bj,c*W),b=perim(o.bi,o.bj,o.nc*W);
+  p.cx={bi:o.bi,bj:o.bj,t:o.nc*W+(p.dir>0?0.05:-0.05),bx:b.x,bz:b.z,axis:o.axis};p.x=a.x;p.z=a.z;p.state='waitx';p.timer=rand(14,24);return true;}
+function scareNear(x,z,except){for(const q of peds){if(q===except||q.dead||q.state==='down'||q.state==='getup'||q.state==='fight')continue;if(Math.hypot(q.x-x,q.z-z)<26){q.fx=x;q.fz=z;if(q.type!=='cop'&&Math.random()<0.3){q.state='cower';q.timer=rand(2.5,4.5);}else{q.state='flee';q.timer=rand(4,7);}}}}
 const bloodGeo=geoT(new THREE.CircleGeometry(0.9,18),g=>g.rotateX(-Math.PI/2)),bloodMat=new THREE.MeshBasicMaterial({color:0x3d0808,transparent:true,opacity:0.8,depthWrite:false});
 function setPedShadow(p,on){if(p.shadow===on)return;p.shadow=on;p.h.g.traverse(o=>{if(o.isMesh)o.castShadow=on;});}
 function updatePeds(dt){
@@ -2739,11 +2748,28 @@ function updatePeds(dt){
       else{p.wait=Math.max(0,p.wait-dt*2);if(p.wait===0)p.said=false;
         if(pass){p.offTarget=pass;p.offHold=1.2;}else{p.offHold-=dt;if(p.offHold<=0)p.offTarget=0;}}
       p.off+=(p.offTarget-p.off)*(1-Math.exp(-4*dt));
-      p.t+=sp*p.dir*dt;const q=perim(p.bi,p.bj,p.t),rx=-q.hz*p.dir,rz=q.hx*p.dir;
+      const W0=blockRect(p.bi,p.bj,2).W,t0=p.t;p.t+=sp*p.dir*dt;{const L4=4*W0,sa=Math.floor((((t0%L4)+L4)%L4)/W0),sb=Math.floor((((p.t%L4)+L4)%L4)/W0);if(sa!==sb&&sp>0&&p.type!=='cop'&&Math.random()<0.4&&pedCrossPlan(p,p.dir>0?sb:sa))continue;}
+      if(GFX.rain>0.55&&!p.h.umb&&p.type!=='jogger'&&p.type!=='cop'&&!p.noShelter){if(Math.random()<0.3){p.state='shelter';const qs=perim(p.bi,p.bj,p.t,0.75);p.x=qs.x;p.z=qs.z;p.sh=Math.atan2(qs.hz,-qs.hx);continue;}p.noShelter=true;}if(GFX.rain<0.3)p.noShelter=false;
+      const q=perim(p.bi,p.bj,p.t),rx=-q.hz*p.dir,rz=q.hx*p.dir;
       p.x=q.x+rx*p.off;p.z=q.z+rz*p.off;p.y=0.25;
       if(sp===0){const want=Math.atan2(player.x-p.x,player.z-p.z);p.h.g.rotation.y+=angDiff(p.h.g.rotation.y,want)*(1-Math.exp(-5*dt));animHuman(p.h,0,0,false);}
       else{p.h.g.rotation.y+=angDiff(p.h.g.rotation.y,Math.atan2(q.hx*p.dir,q.hz*p.dir))*(1-Math.exp(-8*dt));p.phase+=(hurry?6+sp*0.65:sp*3.6)*dt;animHuman(p.h,p.phase,hurry?1.2:0.8,hurry);}
       if(p.photoT>0){p.h.shL.rotation.set(-1.45,0,0.25);p.h.shR.rotation.set(-1.45,0,-0.25);p.h.elL.rotation.x=-1.3;p.h.elR.rotation.x=-1.3;}
+    } else if(p.state==='cower'){
+      p.timer-=dt;const h=p.h;animHuman(h,0,0,false);h.g.rotation.y+=angDiff(h.g.rotation.y,Math.atan2(p.x-p.fx,p.z-p.fz)+Math.PI)*(1-Math.exp(-6*dt));
+      h.hipL.rotation.x=h.hipR.rotation.x=-1.3;h.kneeL.rotation.x=h.kneeR.rotation.x=2.1;h.chest.rotation.x=0.5;h.head.rotation.x=0.45;
+      h.shL.rotation.set(-2.6,0,0.55);h.shR.rotation.set(-2.6,0,-0.55);h.elL.rotation.x=h.elR.rotation.x=-1.8;p.y=0.25-0.45+Math.sin(clock*30+p.phase)*0.01;
+      if(p.timer<=0){p.state='flee';p.timer=rand(3,6);p.y=0.25;}
+    } else if(p.state==='waitx'){
+      if(d2p>330){resetPed(p,false);continue;}p.timer-=dt;p.y=0.25;animHuman(p.h,0,0,false);p.h.g.rotation.y+=angDiff(p.h.g.rotation.y,Math.atan2(p.cx.bx-p.x,p.cx.bz-p.z))*(1-Math.exp(-6*dt));
+      if(sigState(p.cx.axis)==='r'&&SIG.t<5&&(SIG.phase===0||SIG.phase===3)){p.state='cross';}else if(p.timer<=0){p.state='walk';}
+    } else if(p.state==='cross'){
+      const C=p.cx,dx=C.bx-p.x,dz=C.bz-p.z,d=Math.hypot(dx,dz),sp=(p.speed||1.3)*1.5;p.y=0.25;
+      if(d<0.3){p.bi=C.bi;p.bj=C.bj;p.t=C.t;p.state='walk';p.off=0;p.offTarget=0;}
+      else{p.x+=dx/d*Math.min(d,sp*dt);p.z+=dz/d*Math.min(d,sp*dt);p.h.g.rotation.y+=angDiff(p.h.g.rotation.y,Math.atan2(dx,dz))*(1-Math.exp(-8*dt));p.phase+=(6+sp*0.65)*dt;animHuman(p.h,p.phase,1.0,false);}
+    } else if(p.state==='shelter'){
+      if(d2p>330){resetPed(p,false);continue;}p.y=0.25;const h=p.h;animHuman(h,0,0,false);h.g.rotation.y=p.sh;h.shL.rotation.set(-0.6,0,0.6);h.shR.rotation.set(-0.6,0,-0.6);h.elL.rotation.x=h.elR.rotation.x=-1.9;h.head.rotation.x=-0.15+Math.sin(clock*0.5+p.phase)*0.1;
+      if(GFX.rain<0.3){const pr=projectPerim(p.x,p.z);p.bi=pr.bi;p.bj=pr.bj;p.t=pr.t;p.state='walk';}
     } else if(p.state==='stroll'){
       const P=p.path,len=Math.hypot(P[2]-P[0],P[3]-P[1]),ux=(P[2]-P[0])/len,uz=(P[3]-P[1])/len;
       p.u+=p.speed*p.dir*dt/len;if(p.u>1||p.u<0){p.dir*=-1;p.u=clamp(p.u,0,1);}
@@ -3177,7 +3203,7 @@ function updatePlayerCar(dt,inp){
     for(const p of s.panes){if(!p.broken&&!p.col.off&&Math.abs(c.z-p.z)<2.6&&c.x>p.x-p.w/2-1.2&&c.x<p.x+p.w/2+1.2){breakPane(s,p);c.hp-=4;S.shake=Math.max(S.shake,0.4);}}}
   mpCarHits(c);
   if(!c.boat)vertical(c,dt);const n=c.boat?null:((c.deck&&c.y>1.5)?railPush(c,2.0):collide(c,2.0));
-  if(n){const vn=c.vx*n.x+c.vz*n.z;if(vn<0){c.vx-=n.x*vn*1.35;c.vz-=n.z*vn*1.35;const imp=-vn;if(imp>5){c.hp-=imp*1.1;S.shake=Math.max(S.shake,Math.min(0.8,imp/30));thud(Math.min(1,imp/25));c.av=(c.av||0)+(n.x*Math.cos(c.h)-n.z*Math.sin(c.h))*imp*0.05;c.bv=(c.bv||0)-imp*0.05;}}}
+  if(n){const vn=c.vx*n.x+c.vz*n.z;if(vn<0){c.vx-=n.x*vn*1.35;c.vz-=n.z*vn*1.35;const imp=-vn;if(imp>5){c.hp-=imp*1.1;(c._dents||(c._dents=[])).push([n.x,n.z,imp]);S.shake=Math.max(S.shake,Math.min(0.8,imp/30));thud(Math.min(1,imp/25));c.av=(c.av||0)+(n.x*Math.cos(c.h)-n.z*Math.sin(c.h))*imp*0.05;c.bv=(c.bv||0)-imp*0.05;}}}
   const lat=Math.hypot(lx,lz);
   if(lat>5&&Math.random()<0.6){const bx=c.x-nfx*1.8,bz=c.z-nfz*1.8;emit(bx+rand(-.8,.8),(c.y||0)+0.4,bz,rand(-.5,.5),rand(.5,1.5),rand(-.5,.5),0xdddddd,rand(.6,1),1.2,2.5);}
   c.steerP.forEach(p=>p.rotation.y+=(steer*0.45-p.rotation.y)*(1-Math.exp(-10*dt)));
@@ -3185,7 +3211,7 @@ function updatePlayerCar(dt,inp){
 }
 function chooseNext(c,tgt){
   const i=c.ti,j=c.tj;const opts=validDirs(i,j);let d;
-  if(c.mode==='police'&&c.chase&&tgt){let bd=1e9;for(const o of opts){const p=nodePos(i+o[0],j+o[1]);const dd=Math.hypot(p.x-tgt.x,p.z-tgt.z);if(dd<bd){bd=dd;d=o;}}}
+  if(c.goal)tgt=c.goal;if((c.mode==='police'&&c.chase&&tgt)||c.goal){let bd=1e9;for(const o of opts){const p=nodePos(i+o[0],j+o[1]);const dd=Math.hypot(p.x-tgt.x,p.z-tgt.z);if(dd<bd){bd=dd;d=o;}}}
   else{let o=opts.filter(q=>!(q[0]===-c.dir[0]&&q[1]===-c.dir[1]));if(!o.length)o=opts;const st=o.find(q=>q[0]===c.dir[0]&&q[1]===c.dir[1]);d=(st&&Math.random()<0.5)?st:pick(o);}
   c.dir=d;c.ti=i+d[0];c.tj=j+d[1];
   const p=nodePos(i,j),off=laneOff(d,4);c.exitPt={x:p.x+d[0]*(ROAD/2+3)+off.x,z:p.z+d[1]*(ROAD/2+3)+off.z};
@@ -3612,7 +3638,7 @@ function frame(now){
   flash.intensity=Math.max(0,flash.intensity-dt*12);
   OCEAN_NEAR.position.set(Math.round(camera.position.x/8)*8,0,Math.round(camera.position.z/8)*8);
   if(bigTimer>0){bigTimer-=dt;if(bigTimer<=0)$('big').hidden=true;}
-  skyDome.position.copy(camera.position);envTick(dt);updateGrass();updateGlows();gx2Tick(dt);updateFireflies(dt);mpTick(dt);
+  skyDome.position.copy(camera.position);envTick(dt);updateGrass();updateGlows();gx2Tick(dt);gx3Tick(dt);if(!GX3.built&&S.started)gx3Build();updateFireflies(dt);mpTick(dt);
   S.chT=(S.chT||0)-dt;if(S.chT<=0){S.chT=0.5;for(const m of CHUNKED)m.visible=Math.abs(m.position.x-camera.position.x)+Math.abs(m.position.z-camera.position.z)<1200;}
   if(composer){const pc=player.inCar;const sp=pc?Math.hypot(pc.vx,pc.vz):0;GFX.speed=lerp(GFX.speed,clamp((sp-14)/30,0,1),1-Math.exp(-4*dt));
     const u=gradePass.uniforms;u.uTime.value=clock;u.uSpeed.value=Math.max(GFX.speed,ARC.boostK);u.uBoost.value=ARC.boostK;u.uHurt.value=clamp((45-S.hp)/45,0,1);
@@ -3679,7 +3705,7 @@ function gx2Tick(dt){GX2.t+=dt;const cam=camera.position,P=GX2.pos,Cc=GX2.col;le
   // traffic-light coronas: the lit lamp of each head glows (always; brighter at night)
   const kk=0.45+0.55*night;for(const q of SIG_POS){const dx=q[0]-cam.x,dz=q[2]-cam.z;if(dx*dx+dz*dz>48400)continue;if(sigState(q[3])!==q[4])continue;
     const c=q[4]==='r'?[1,0.18,0.1]:q[4]==='y'?[1,0.62,0.12]:[0.2,1,0.5];put(q[0],q[1],q[2],c[0]*kk,c[1]*kk,c[2]*kk);}
-  GX2.g.setDrawRange(0,n);GX2.g.attributes.position.needsUpdate=true;GX2.g.attributes.color.needsUpdate=true;GX2.ptsMat.size=0.9+night*0.9;
+  gx3Lights(put);GX2.g.setDrawRange(0,n);GX2.g.attributes.position.needsUpdate=true;GX2.g.attributes.color.needsUpdate=true;GX2.ptsMat.size=0.9+night*0.9;
   // exhaust puffs from nearby idling / pulling-away cars (cool mornings and nights show more)
   GX2.ex=(GX2.ex||0)-dt;if(GX2.ex<=0){GX2.ex=0.12;for(const c of cars){if(c.boat||c.mode==='wreck'||c.mode==='parked'||c.ev)continue;const dx=c.x-cam.x,dz=c.z-cam.z;if(dx*dx+dz*dz>1600)continue;
       const sp=c.mode==='player'?Math.hypot(c.vx||0,c.vz||0):Math.abs(c.s||0),acc=c.mode==='player'&&S.lastInp&&S.lastInp.f>0.2;if(sp>9&&!acc)continue;if(Math.random()>(acc?0.8:0.25)*(0.5+night*0.5))continue;
@@ -3719,6 +3745,59 @@ function gx2Tick(dt){GX2.t+=dt;const cam=camera.position,P=GX2.pos,Cc=GX2.col;le
         for(let t=0;t<40;t++){const i=randi(0,N),j=randi(0,N),pp=nodePos(i,j),d=Math.hypot(pp.x-tg.x,pp.z-tg.z);if(d<130||d>320)continue;const dd=pick(validDirs(i,j)),off=laneOff(dd,4),x=pp.x+dd[0]*CELL*0.5+off.x,z=pp.z+dd[1]*CELL*0.5+off.z;if(cars.some(o=>o!==c&&Math.hypot(o.x-x,o.z-z)<10))continue;
           c.x=x;c.z=z;c.y=0;c.h=Math.atan2(dd[0],dd[1]);c.ti=i+dd[0];c.tj=j+dd[1];c.dir=dd;c.s=c.cruise;c.exitPt=null;c.blockT=0;c.swT=0;c.mesh.position.set(x,0,z);c.mesh.rotation.y=c.h;break;}break;}}}
 }
+var FURN=FURN||[];
+const GX3={amb:null,ambCd:0,t:0};
+function gx3Tick(dt){GX3.t+=dt;const tg=player.inCar||player;
+  // knock street furniture over: hide it, drop its collider, throw bits; it is put back later when nobody is looking
+  for(const c of cars){if(c.mode!=='player'&&c.mode!=='police'&&c.mode!=='traffic')continue;let sp=c.mode==='player'?Math.hypot(c.vx||0,c.vz||0):Math.abs(c.s||0);const sp0=sp;sp=Math.max(sp,c._fsp||0);c._fsp=sp0;if(sp<7)continue;if(Math.abs(c.x-tg.x)+Math.abs(c.z-tg.z)>150)continue;
+    for(const f of FURN){if(f.down)continue;const dx=f.x-c.x,dz=f.z-c.z;if(dx*dx+dz*dz>11)continue;f.down=GX3.t;f.cl.off=true;const z=new THREE.Matrix4().makeScale(0,0,0);f.im.setMatrixAt(f.k,z);f.im.instanceMatrix.needsUpdate=true;
+      const col=f.kind==='trash'?0x2d4636:f.kind==='bench'?0x7a5a3a:f.kind==='phone'?0x8a1c1c:f.kind==='news'?0x1f4e9c:0x6d7276,vx=c.vx!=null?c.vx:Math.sin(c.h)*c.s,vz=c.vz!=null?c.vz:Math.cos(c.h)*c.s;
+      for(let k=0;k<8;k++)emit(f.x,0.6+Math.random(),f.z,vx*0.4+rand(-2.5,2.5),rand(2,5),vz*0.4+rand(-2.5,2.5),col,0.9,0.22,1.5);if(f.kind==='phone'||f.kind==='news')for(let k=0;k<5;k++)emit(f.x,1,f.z,rand(-3,3),rand(2,4),rand(-3,3),0xbfe0ff,0.6,0.12,1);
+      if(f.kind==='trash'&&GX2.lit){let n=0;for(const L of GX2.lit){if(n>=5)break;L.x=f.x+rand(-0.5,0.5);L.z=f.z+rand(-0.5,0.5);L.y=0.5;L.vx=vx*0.3+rand(-2,2);L.vz=vz*0.3+rand(-2,2);L.vy=rand(2,4);L.air=true;n++;}}
+      if(c.mode==='player'){c.vx*=0.85;c.vz*=0.85;thud(0.35);}break;}}
+  GX3.fr=(GX3.fr||0)-dt;if(GX3.fr<=0){GX3.fr=2;for(const f of FURN){if(!f.down||GX3.t-f.down<45)continue;if(Math.hypot(f.x-camera.position.x,f.z-camera.position.z)<90)continue;if(cars.some(c=>Math.abs(c.x-f.x)<2.5&&Math.abs(c.z-f.z)<2.5))continue;f.down=0;f.cl.off=false;f.im.setMatrixAt(f.k,f.m);f.im.instanceMatrix.needsUpdate=true;}}
+  // crash dents on the player's car: push the body in on the side that hit
+  const pc=player.inCar;if(pc&&pc._dents&&pc._dents.length&&pc.body&&pc.body.geometry){const hits=pc._dents.splice(0);if(!pc.dentG){pc.dentG=pc.body.geometry.clone();pc.body.geometry=pc.dentG;pc.dentG.computeBoundingBox();}
+    const g=pc.dentG,P=g.attributes.position,bb=g.boundingBox,co=Math.cos(pc.h),sn=Math.sin(pc.h);
+    for(const [nx,nz,imp] of hits){const lx=-(nx*co-nz*sn),lz=-(nx*sn+nz*co),amt=clamp(imp/45,0.04,0.22),side=Math.abs(lz)>Math.abs(lx)?(lz>0?'f':'b'):(lx>0?'r':'l');
+      const cx=(bb.min.x+bb.max.x)/2;for(let i=0;i<P.count;i++){const x=P.getX(i),y=P.getY(i),z=P.getZ(i);let d;
+        if(side==='f')d=bb.max.z-z;else if(side==='b')d=z-bb.min.z;else if(side==='r')d=bb.max.x-x;else d=x-bb.min.x;if(d>0.8)continue;
+        const w=(1-d/0.8)*(0.6+0.4*Math.sin(x*9.1+y*7.3+z*5.7))*amt;if(side==='f')P.setZ(i,z-w);else if(side==='b')P.setZ(i,z+w);else if(side==='r')P.setX(i,x-w);else P.setX(i,x+w);
+        if(y>(bb.max.y*0.6))P.setY(i,y-w*0.3);}
+      P.needsUpdate=true;g.computeVertexNormals();}}
+  // ambulance: when someone is lying dead near you, one comes with lights flashing and parks beside them
+  GX3.ambCd-=dt;const A=GX3.amb;
+  if(!A&&GX3.ambCd<=0&&Math.abs(tg.x)<HALF&&Math.abs(tg.z)<HALF){const b=peds.find(q=>q.dead&&!q.emsSeen&&Math.hypot(q.x-tg.x,q.z-tg.z)<150);
+    if(b){b.emsSeen=true;for(let t=0;t<50;t++){const i=randi(1,N),j=randi(1,N),pp=nodePos(i,j),d=Math.hypot(pp.x-b.x,pp.z-b.z);if(d<110||d>260)continue;const dd=pick(validDirs(i,j)),off=laneOff(dd,4),x=pp.x+dd[0]*CELL*0.5+off.x,z=pp.z+dd[1]*CELL*0.5+off.z;if(cars.some(o=>Math.hypot(o.x-x,o.z-z)<10))continue;
+        const c=spawnCar(x,z,Math.atan2(dd[0],dd[1]),'traffic',false,'van');if(c.moto)break;if(KN.ready)knCar(c,'ambulance');c.ti=i+dd[0];c.tj=j+dd[1];c.dir=dd;c.cruise=18;c.s=12;c.goal={x:b.x,z:b.z};c.ems=true;GX3.amb={c,b,t:0};toast('Someone called an ambulance');break;}}}
+  if(A){A.t+=dt;const c=A.c;if(!cars.includes(c)||A.t>90){GX3.amb=null;GX3.ambCd=40;}
+    else{const d=Math.hypot(c.x-A.b.x,c.z-A.b.z);if(d<22&&!A.here){A.here=true;A.ht=A.t;c.mode='parked';c.s=0;c.vx=c.vz=0;}
+      if(A.here&&A.t-A.ht>14){c.mode='traffic';c.goal=null;c.cruise=12;if(A.b&&!A.b.gone&&typeof resetPed==='function'&&Math.hypot(A.b.x-camera.position.x,A.b.z-camera.position.z)>25){A.b.gone=true;}}
+      if(A.here&&A.t-A.ht>30){c.ems=false;GX3.amb=null;GX3.ambCd=60;}}}
+}
+// GTA-style flashing light bar for emergency vehicles (uses the detail-pass glow points)
+function gx3Lights(put){for(const c of cars){if(!c.ems)continue;const dx=c.x-camera.position.x,dz=c.z-camera.position.z;if(dx*dx+dz*dz>40000)continue;const on=Math.floor(GX3.t*6)%2,sn=Math.sin(c.h),co=Math.cos(c.h),y=(c.y||0)+2.3;
+  put(c.x+co*0.5+sn*1.2,y,c.z-sn*0.5+co*1.2,on?1:0.15,0.1,on?0.1:0.15);put(c.x-co*0.5+sn*1.2,y,c.z+sn*0.5+co*1.2,0.1,on?0.15:0.3,on?0.2:1);}}
+// contact shadows hugging the base of every downtown building, and a worn dirt edge where country roads meet grass
+function gx3Build(){if(GX3.built)return;GX3.built=true;
+  const ct=canvasTex(8,64,(g,w,h)=>{const r=g.createLinearGradient(0,0,0,h);r.addColorStop(0,'rgba(0,0,0,0.55)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,w,h);});
+  const sg=new THREE.PlaneGeometry(1,1);sg.rotateX(-Math.PI/2);sg.translate(0,0,0.5);const list=BUILT.filter(b=>b.w>3&&b.d>3);const im=new THREE.InstancedMesh(sg,new THREE.MeshBasicMaterial({map:ct,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3}),list.length*4);
+  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);let k=0;
+  for(const b of list){const y=terrainH(b.x,b.z)+0.06;for(const [ox,oz,yaw,len] of [[0,b.d/2,0,b.w],[0,-b.d/2,Math.PI,b.w],[b.w/2,0,Math.PI/2,b.d],[-b.w/2,0,-Math.PI/2,b.d]]){m.compose(new THREE.Vector3(b.x+ox,y,b.z+oz),q.setFromAxisAngle(Y,yaw),new THREE.Vector3(len+1.6,1,1.6));im.setMatrixAt(k++,m);}}
+  im.count=k;im.frustumCulled=false;im.renderOrder=1;scene.add(im);GX3.cs=im;
+  // dirt fringe
+  const hood=new Set(HOOD_STREETS.map(s=>s.map(v=>Math.round(v)).join(',')));const pos=[],uv=[];
+  const dt2=canvasTex(64,8,(g,w,h)=>{const r=g.createLinearGradient(0,0,w,0);r.addColorStop(0,'rgba(120,96,64,0.75)');r.addColorStop(0.5,'rgba(132,108,72,0.4)');r.addColorStop(1,'rgba(132,108,72,0)');g.fillStyle=r;g.fillRect(0,0,w,h);for(let i=0;i<60;i++){g.fillStyle='rgba(90,72,48,'+(Math.random()*0.4)+')';g.fillRect(Math.random()*w*0.6,Math.random()*h,2,2);}});
+  for(const pl of ROADS2){if(pl.length===2&&hood.has([pl[0][0],pl[0][1],pl[1][0],pl[1][1]].map(v=>Math.round(v)).join(',')))continue;
+    for(let k2=0;k2+1<pl.length;k2++){const [ax,az]=pl[k2],[bx,bz]=pl[k2+1],L=Math.hypot(bx-ax,bz-az);if(L<2)continue;const ux=(bx-ax)/L,uz=(bz-az)/L,nx=-uz,nz=ux,n=Math.ceil(L/4);
+      for(let q2=0;q2<n;q2++){const t0=q2/n,t1=(q2+1)/n,x0=ax+(bx-ax)*t0,z0=az+(bz-az)*t0,x1=ax+(bx-ax)*t1,z1=az+(bz-az)*t1;const mx=(x0+x1)/2,mz=(z0+z1)/2;
+        if((Math.abs(mx)<HALF+20&&Math.abs(mz)<HALF+20)||inCity(mx,mz,10)||inSprawl(mx,mz)||nearTown(mx,mz,20)||inHood(mx,mz,10)||landSDF(mx,mz)>-10)continue;
+        for(const sd of [-1,1]){const a0=4.4,a1=6.6,P=(x,z,o)=>{const px=x+nx*o*sd,pz=z+nz*o*sd;return[px,terrainH(px,pz)+0.05,pz];};
+          const v00=P(x0,z0,a0),v01=P(x0,z0,a1),v10=P(x1,z1,a0),v11=P(x1,z1,a1);
+          if(sd>0)pos.push(...v00,...v10,...v01,...v01,...v10,...v11);else pos.push(...v00,...v01,...v10,...v01,...v11,...v10);
+          if(sd>0)uv.push(0,0,0,1,1,0,1,0,0,1,1,1);else uv.push(0,0,1,0,0,1,1,0,1,1,0,1);}}}}
+  if(pos.length){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    const mesh=new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:dt2,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));mesh.frustumCulled=false;mesh.receiveShadow=true;scene.add(mesh);GX3.dirt=mesh;GX3.dirtTris=pos.length/9;}}
 function updateGlows(){glowMat.opacity=clamp((night-0.25)*1.6,0,1);glowPts.visible=glowMat.opacity>0.01;if(!glowPts.visible)return;
   let n=0;const cx=camera.position.x,cz=camera.position.z,put=(x,y,z,r,g,b)=>{if(n>=GLOW_N)return;glowPos[n*3]=x;glowPos[n*3+1]=y;glowPos[n*3+2]=z;glowCol[n*3]=r;glowCol[n*3+1]=g;glowCol[n*3+2]=b;n++;};
   for(const c of cars){if(c.boat||c.mode==='wreck')continue;const dx=c.x-cx,dz=c.z-cz;if(dx*dx+dz*dz>62500)continue;const sn=Math.sin(c.h),co=Math.cos(c.h),y=(c.y||0)+0.8;
@@ -4293,7 +4372,7 @@ function setupCull(){try{renderer.domElement.addEventListener("webglcontextlost"
 function updateCull(dt){const t=player.inCar||player,L=CULL.list,n=L.length;
   if(n){const step=Math.ceil(n/6);for(let k=0;k<step;k++){const i=CULL.i++%n,e=L[i];if(!e)continue;if(e.o.position.distanceToSquared(e.p0)>25){if(e.hid){e.o.visible=true;}L.splice(i,1);continue;}const dx=e.x-t.x,dz=e.z-t.z,far=dx*dx+dz*dz>e.lim*e.lim;
     if(far&&!e.hid&&e.o.visible){e.o.visible=false;e.hid=true;}else if(!far&&e.hid){e.o.visible=true;e.hid=false;}}}
-  CULL.ct-=dt;if(CULL.ct<=0){CULL.ct=0.4;for(const im of CHUNKED){const dx=im.position.x-t.x,dz=im.position.z-t.z;im.visible=dx*dx+dz*dz<720*720;}for(const ch of SPRAWL.chunks){if(ch.off)continue;const dx=ch.x-t.x,dz=ch.z-t.z,lim=ch.far?660:600;ch.m.visible=dx*dx+dz*dz<lim*lim;}for(const c of cars){if(c.mode==='player'){if(c._cul){c.mesh.visible=true;c._cul=false;}continue;}const dx=c.x-t.x,dz=c.z-t.z,d2=dx*dx+dz*dz,far=d2>240*240;{const lod=d2>70*70;if(lod!==!!c._lod){c._lod=lod;if(!c._body){let best=null,br=-1;for(const ch of c.mesh.children){if(!ch.isMesh)continue;if(!ch.geometry.boundingSphere)ch.geometry.computeBoundingSphere();const rr=ch.geometry.boundingSphere.radius*Math.max(ch.scale.x,ch.scale.y,ch.scale.z);if(rr>br){br=rr;best=ch;}}c._body=best;}for(const ch of c.mesh.children)if(ch!==c._body&&ch.isMesh&&!ch.userData.kHide)ch.visible=!lod;if(c._body&&!c._body.userData.kHide)c._body.visible=true;if(c.hiH&&c.hiH.lod&&c.mode!=='wreck')c.body.geometry=lod?c.hiH.lod:c.hiH.body;}}if(far&&!c._cul&&c.mesh.visible){c.mesh.visible=false;c._cul=true;}else if(!far&&c._cul){c.mesh.visible=true;c._cul=false;}}
+  CULL.ct-=dt;if(CULL.ct<=0){CULL.ct=0.4;for(const im of CHUNKED){const dx=im.position.x-t.x,dz=im.position.z-t.z;im.visible=dx*dx+dz*dz<720*720;}for(const ch of SPRAWL.chunks){if(ch.off)continue;const dx=ch.x-t.x,dz=ch.z-t.z,lim=ch.far?660:600;ch.m.visible=dx*dx+dz*dz<lim*lim;}for(const c of cars){if(c.mode==='player'){if(c._cul){c.mesh.visible=true;c._cul=false;}continue;}const dx=c.x-t.x,dz=c.z-t.z,d2=dx*dx+dz*dz,far=d2>240*240;{const lod=d2>70*70;if(lod!==!!c._lod){c._lod=lod;if(!c._body){let best=null,br=-1;for(const ch of c.mesh.children){if(!ch.isMesh)continue;if(!ch.geometry.boundingSphere)ch.geometry.computeBoundingSphere();const rr=ch.geometry.boundingSphere.radius*Math.max(ch.scale.x,ch.scale.y,ch.scale.z);if(rr>br){br=rr;best=ch;}}c._body=best;}for(const ch of c.mesh.children)if(ch!==c._body&&ch.isMesh&&!ch.userData.kHide)ch.visible=!lod;if(c._body&&!c._body.userData.kHide)c._body.visible=true;if(c.hiH&&c.hiH.lod&&c.mode!=='wreck')c.body.geometry=lod?c.hiH.lod:(c.dentG||c.hiH.body);}}if(far&&!c._cul&&c.mesh.visible){c.mesh.visible=false;c._cul=true;}else if(!far&&c._cul){c.mesh.visible=true;c._cul=false;}}
     for(const p of peds){const dx=p.x-t.x,dz=p.z-t.z,d2=dx*dx+dz*dz,far=d2>120*120;{const lod=d2>45*45;if(lod!==!!p._lod){p._lod=lod;const H=p.h;for(const k of ["elL","elR"])if(H[k])H[k].traverse(o=>{if(o.isMesh)o.visible=!lod;});for(const ch of H.g.children)if(ch.isMesh&&ch.geometry.type==="PlaneGeometry")ch.visible=!lod;}}if(far&&!p._cul&&p.h.g.visible){p.h.g.visible=false;p._cul=true;}else if(!far&&p._cul){p.h.g.visible=true;p._cul=false;}}}}
 var GX_CITY={};
 // ---------- more cities: Port Coral (skyscraper downtown, north-east) and Bay Harbor (waterfront city, east), each on its own island with bridges ----------
