@@ -11,22 +11,30 @@ const B = [];              // [cat, house, x0, y0, z0, x1, y1, z1]
 const ROOF = [];           // [house, cat, profile [[u,v]...] in the x-y plane, z0, z1]
 const META = {};
 
+// a floor slab with a stairwell cut out of it (o = stairs() result), so the stairs climb through an open well
+function slabHole(h, x0, y0, z0, x1, y1, z1, o) { const hx0 = o.x0 - 0.05, hx1 = o.x1 + 0.05, hz0 = o.z0, hz1 = o.z1;
+  box(h, 'slab', x0, y0, z0, x1, y1, hz0); box(h, 'slab', x0, y0, hz1, x1, y1, z1);
+  if (hx0 > x0 + 0.01) box(h, 'slab', x0, y0, hz0, hx0, y1, hz1); if (hx1 < x1 - 0.01) box(h, 'slab', hx1, y0, hz0, x1, y1, hz1); }
 function box(h, cat, x0, y0, z0, x1, y1, z1) { B.push([cat, h, Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1)]); }
 // a straight wall from a to b (along x or z) between heights y0..y1, with openings [{at, w, y0, y1, glass}] measured along the wall
 function wall(h, cat, ax, az, bx, bz, y0, y1, open = []) {
   const alongX = Math.abs(bz - az) < 1e-6, L = alongX ? Math.abs(bx - ax) : Math.abs(bz - az), s0 = alongX ? Math.min(ax, bx) : Math.min(az, bz), c = alongX ? az : ax;
   const piece = (u0, u1, v0, v1, k = cat) => { if (u1 - u0 < 0.01 || v1 - v0 < 0.01) return; if (alongX) box(h, k, s0 + u0, v0, c - T / 2, s0 + u1, v1, c + T / 2); else box(h, k, c - T / 2, v0, s0 + u0, c + T / 2, v1, s0 + u1); };
-  const os = open.slice().sort((a, b) => a.at - b.at); let u = 0;
-  for (const o of os) {
+  // openings can stack (a door with a window above it), so cut the wall into u-strips at every opening edge and, in each
+  // strip, leave solid only the heights no opening covers
+  const cuts = [0, L]; for (const o of open) cuts.push(Math.max(0, o.at - o.w / 2), Math.min(L, o.at + o.w / 2));
+  const us = [...new Set(cuts.map(v => +v.toFixed(4)))].sort((p, q) => p - q);
+  for (let k = 0; k + 1 < us.length; k++) {
+    const u0 = us[k], u1 = us[k + 1], mid = (u0 + u1) / 2;
+    const holes = open.filter(o => Math.abs(mid - o.at) < o.w / 2).map(o => [o.y0, o.y1]).sort((p, q) => p[0] - q[0]);
+    let v = y0; for (const [h0, h1] of holes) { piece(u0, u1, v, Math.max(v, h0)); v = Math.max(v, h1); } piece(u0, u1, v, y1);
+  }
+  for (const o of open) {
     const a = o.at - o.w / 2, b = o.at + o.w / 2;
-    piece(u, a, y0, y1);                    // full-height wall up to the opening
-    piece(a, b, y0, o.y0); piece(a, b, o.y1, y1);   // below (sill) and above (lintel)
     if (o.glass) { if (alongX) box(h, 'glass', s0 + a, o.y0, c - 0.02, s0 + b, o.y1, c + 0.02); else box(h, 'glass', c - 0.02, o.y0, s0 + a, c + 0.02, o.y1, s0 + b);
       piece(a, b, o.y0 - 0.06, o.y0, 'trim'); }   // window sill
     if (o.door) { if (alongX) box(h, 'door', s0 + a + 0.02, y0, c - 0.03, s0 + b - 0.02, o.y1 - 0.02, c + 0.03); else box(h, 'door', c - 0.03, y0, s0 + a + 0.02, c + 0.03, o.y1 - 0.02, s0 + b - 0.02); }
-    u = b;
   }
-  piece(u, L, y0, y1);
 }
 const win = (at, w = 1.4) => ({ at, w, y0: 0.95, y1: 2.25, glass: true });
 const winU = (at, w = 1.4) => ({ at, w, y0: FL + 0.95, y1: FL + 2.25, glass: true });
@@ -34,9 +42,9 @@ const door = (at, w = 1.0) => ({ at, w, y0: 0, y1: 2.2, door: true });
 const gap = (at, w = 0.9, base = 0) => ({ at, w, y0: base, y1: base + 2.1 });
 
 // furniture helpers (all boxes; cat 'furn_<color>')
-function sofa(h, x, z, rot, col = 'furn_blue') { const w = 2.1, d = 0.9; const R = (dx, dz) => rot ? [x + dz, z + dx] : [x + dx, z + dz];
+function sofa(h, x, z, rot, col = 'furn_blue', y = 0) { const w = 2.1, d = 0.9; const R = (dx, dz) => rot ? [x + dz, z + dx] : [x + dx, z + dz];
   const P = (a, b, c, d2, y0, y1) => { const [x0, z0] = R(a, b), [x1, z1] = R(c, d2); box(h, col, x0, y0, z0, x1, y1, z1); };
-  P(-w / 2, -d / 2, w / 2, d / 2, 0.15, 0.45); P(-w / 2, -d / 2, w / 2, -d / 2 + 0.22, 0.45, 0.9); P(-w / 2, -d / 2, -w / 2 + 0.2, d / 2, 0.45, 0.65); P(w / 2 - 0.2, -d / 2, w / 2, d / 2, 0.45, 0.65); }
+  P(-w / 2, -d / 2, w / 2, d / 2, y + 0.15, y + 0.45); P(-w / 2, -d / 2, w / 2, -d / 2 + 0.22, y + 0.45, y + 0.9); P(-w / 2, -d / 2, -w / 2 + 0.2, d / 2, y + 0.45, y + 0.65); P(w / 2 - 0.2, -d / 2, w / 2, d / 2, y + 0.45, y + 0.65); }
 function table(h, x, z, w, d, y = 0.75, col = 'furn_wood') { box(h, col, x - w / 2, y - 0.05, z - d / 2, x + w / 2, y, z + d / 2);
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(h, col, x + sx * (w / 2 - 0.08) - 0.03, 0, z + sz * (d / 2 - 0.08) - 0.03, x + sx * (w / 2 - 0.08) + 0.03, y - 0.05, z + sz * (d / 2 - 0.08) + 0.03); }
 function bed(h, x, y, z, rot) { const [w, d] = rot ? [2.1, 1.6] : [1.6, 2.1]; box(h, 'furn_wood', x - w / 2, y, z - d / 2, x + w / 2, y + 0.35, z + d / 2); box(h, 'furn_white', x - w / 2 + 0.05, y + 0.35, z - d / 2 + 0.05, x + w / 2 - 0.05, y + 0.55, z + d / 2 - 0.05);
@@ -63,7 +71,7 @@ function gable(h, W, D, yb, pitch = 0.62, over = 0.45, cat = 'roof') {   // ridg
   wall(h, 'iwall', 1.5, z0, 1.5, z1, 0.15, FL, [gap(2.0), gap(6.2)]);
   wall(h, 'iwall', x0, 0.4, 1.5, 0.4, 0.15, FL, [gap(3.2, 1.6)]);
   const st = stairs(h, 3.4, -3.6, 4.6, 0.6, 1, 0.15, FL);
-  box(h, 'slab', x0, FL - SLAB, z0, x1, FL, z1);   // first floor (the game cuts the stairwell out of its walk plate)
+  slabHole(h, x0, FL - SLAB, z0, x1, FL, z1, st);   // first floor with the stairwell open
   // upstairs: two bedrooms + landing + bath
   wall(h, 'iwall', 1.5, z0, 1.5, z1, FL, FL * 2, [gap(5.6)]);
   wall(h, 'iwall', x0, 0, 1.5, 0, FL, FL * 2, [gap(5.6)]);
@@ -104,14 +112,14 @@ function gable(h, W, D, yb, pitch = 0.62, over = 0.45, cat = 'roof') {   // ridg
   wall(h, 'wall2', x1, z0, x1, z1, 0.15, FL * 2, [{ at: 6.5, w: 4, y0: 0.3, y1: 2.6, glass: true }, winU(3.5, 2)]);
   wall(h, 'iwall', x0, -1.0, x1, -1.0, 0.15, FL, [gap(2.0), gap(6.0, 2.0)]);
   const st = stairs(h, -4.3, -0.8, -3.2, 4.0, 1, 0.15, FL);
-  box(h, 'slab', x0, FL - SLAB, z0, x1, FL, z1);
+  slabHole(h, x0, FL - SLAB, z0, x1, FL, z1, st);
   wall(h, 'iwall', x0, -0.5, x1, -0.5, FL, FL * 2, [gap(2.4), gap(6.6)]);
   wall(h, 'iwall', 0.3, z0, 0.3, -0.5, FL, FL * 2, []);
   box(h, 'roofflat', x0 - 0.5, FL * 2, z0 - 0.5, x1 + 0.5, FL * 2 + 0.3, z1 + 0.5);
   box(h, 'trim', x0 - 0.55, FL * 2 + 0.3, z0 - 0.55, x1 + 0.55, FL * 2 + 0.5, z0 - 0.4); box(h, 'trim', x0 - 0.55, FL * 2 + 0.3, z1 + 0.4, x1 + 0.55, FL * 2 + 0.5, z1 + 0.55);
   sofa(h, 1.2, 1.2, false, 'furn_grey'); table(h, 1.2, 2.4, 1.0, 1.0, 0.4); box(h, 'furn_dark', -0.2, 0.15, z1 - 0.5, 2.6, 0.55, z1 - 0.15);
   kitchen(h, x0 + 0.4, z0 + 0.3, x1 - 0.4, z0 + 0.95); box(h, 'furn_stone', -1.4, 0.15, -2.8, 1.6, 0.95, -2.0); table(h, 2.6, -2.4, 0.8, 1.6);
-  bed(h, -2.0, FL, -3.0, false); bed(h, 2.4, FL, -3.0, false); sofa(h, 1.5, FL + 0.0 + 0, 2.5, false, 'furn_blue');
+  bed(h, -2.0, FL, -3.0, false); bed(h, 2.4, FL, -3.0, false); sofa(h, 1.5, 2.5, false, 'furn_blue', FL - 0.15);
   META[h] = { W, D, floors: 2, stairs: [st], door: { x: -2.9, z: z1, w: 1.0 } }; }
 
 // ---- outputs

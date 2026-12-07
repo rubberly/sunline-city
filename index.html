@@ -401,7 +401,7 @@ function ixRail(p,r){if(p.y-IX.y<0.9)return null;const d=Math.max(0.8,r*0.6+0.5)
 function ixLoad(){
   fetch('models/ix/ix.bin').then(r=>r.ok?r.arrayBuffer():null).then(buf=>{if(!buf)return;const dv=new DataView(buf);IX.NX=dv.getInt32(0,true);IX.NZ=dv.getInt32(4,true);IX.K=dv.getInt32(8,true);
     IX.C=dv.getFloat32(20,true);IX.x0=dv.getFloat32(12,true)+IX.x;IX.z0=dv.getFloat32(16,true)+IX.z;IX.A=new Uint16Array(buf,24,IX.K*IX.NX*IX.NZ);IX.y=terrainH(IX.x,IX.z);
-    IX.bx0=IX.x0;IX.bz0=IX.z0;IX.bx1=IX.x0+IX.NX*IX.C;IX.bz1=IX.z0+IX.NZ*IX.C;IX.ready=true;}).catch(e=>console.warn('ix',e));
+    IX.bx0=IX.x0;IX.bz0=IX.z0;IX.bx1=IX.x0+IX.NX*IX.C;IX.bz1=IX.z0+IX.NZ*IX.C;IX.ready=true;oshLoad();}).catch(e=>console.warn('ix',e));
   if(!THREE.GLTFLoader)return;const TL=new THREE.TextureLoader(),tex=(n,rgb)=>{const t=TL.load('models/tex/'+n);t.wrapS=t.wrapT=THREE.RepeatWrapping;if(rgb)t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return t;};
   const MATS={asphalt:new THREE.MeshStandardMaterial({map:tex('asphalt.jpg',1),normalMap:tex('asphalt_n.jpg'),color:0xc8c8ca,roughness:0.82,metalness:0}),
     concrete:new THREE.MeshStandardMaterial({map:tex('concrete.jpg',1),normalMap:tex('concrete_n.jpg'),color:0xd8d4cc,roughness:0.9,metalness:0}),
@@ -418,6 +418,71 @@ function ixSpawn(){if(!IX.ready){setTimeout(ixSpawn,500);return;}const P=IX.NX*I
   if(!best)return;if(player.inCar)exitCarNow(true);const c=spawnCar(best.x,best.z,best.ang,'parked',false,'super');c.y=best.y;c.mesh.position.set(c.x,c.y,c.z);
   player.x=best.x;player.z=best.z;player.y=best.y;c.mode='player';c.s=0;player.inCar=c;player.human.g.visible=false;lookIdle=2;
   if(typeof toast==='function')toast('Sunline Stack · '+Math.round(best.y-IX.y)+' m up');}
+// ---- Stack Lane: houses designed in Onshape (tools/houses/houses.js -> SunHouse.fs feature studio -> part studios ->
+// tessellation -> models/houses/onshape.json), lining new streets that run from Sunline Stack's ground ramps
+// (models/ix/ramps.json) to the nearest city road. Walk in the front door; upstairs via the stairs.
+const OSH={houses:[],geo:{},mats:{},built:false};
+const OSH_COL={wall:0xe9dcc4,wall2:0xf4f3ef,iwall:0xf3eee4,glass:0x9cc3d8,trim:0xffffff,door:0x6e3f24,gdoor:0xe6e2da,stairs:0x9b7552,slab:0xb8946a,roof:0x5b3a32,roofflat:0x7d7f82,drive:0x9c9a96,deck:0x86603e,car:0x2e5f8c,
+  furn_blue:0x3b5f9c,furn_red:0xa13c36,furn_grey:0x8b8d90,furn_wood:0x8a6240,furn_white:0xefefea,furn_dark:0x2b2b2e,furn_stone:0xbab5ab};
+const OSH_WALLS=[0xe9dcc4,0xd5e0e6,0xf1e1c4,0xcfdcc6,0xf4f3ef,0xe8cfc4];
+function oshMat(cat,col){const c=col!=null?col:(OSH_COL[cat]!=null?OSH_COL[cat]:0xcccccc),k=cat+c;if(OSH.mats[k])return OSH.mats[k];
+  const m=cat==='glass'?new THREE.MeshStandardMaterial({color:c,roughness:0.08,metalness:0.2,transparent:true,opacity:0.32,side:THREE.DoubleSide,depthWrite:false}):new THREE.MeshStandardMaterial({color:c,roughness:/roof|drive|slab/.test(cat)?0.85:0.7,metalness:cat==='car'?0.4:0});
+  return OSH.mats[k]=m;}
+function oshGeo(a){const g=new THREE.BufferGeometry(),q=new Float32Array(a.length);for(let i=0;i<a.length;i++)q[i]=a[i]/100;g.setAttribute('position',new THREE.BufferAttribute(q,3));g.computeVertexNormals();g.computeBoundingSphere();return g;}
+function oshNearRoad(x,z,skip){let best=null;for(const pts of ROADS2){if(skip&&skip.has(pts))continue;for(let i=0;i<pts.length-1;i++){const A=pts[i],B=pts[i+1],dx=B[0]-A[0],dz=B[1]-A[1],L2=dx*dx+dz*dz||1,t=clamp(((x-A[0])*dx+(z-A[1])*dz)/L2,0,1),px=A[0]+dx*t,pz=A[1]+dz*t,d=Math.hypot(px-x,pz-z);if(!best||d<best.d)best={d,x:px,z:pz};}}return best;}
+function ixOcc(x,z,r){if(!IX.ready)return false;for(let a=-r;a<=r;a+=2)for(let b=-r;b<=r;b+=2){const i=Math.floor(x+a-IX.x0),j=Math.floor(z+b-IX.z0);if(i>=0&&j>=0&&i<IX.NX&&j<IX.NZ&&IX.A[j*IX.NX+i])return true;}return false;}
+function oshStreet(x0,z0,x1,z1,mine){const L=Math.hypot(x1-x0,z1-z0);if(L<1)return;const ang=Math.atan2(x1-x0,z1-z0),nx=Math.cos(ang),nz=-Math.sin(ang);
+  const mk=(w,len,y,mat,off)=>{const g=new THREE.PlaneGeometry(w,len);g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,mat);m.rotation.y=ang;m.position.set((x0+x1)/2+nx*off,y,(z0+z1)/2+nz*off);m.receiveShadow=true;scene.add(m);};
+  mk(9,L+9,0.035+mine.size*0.0005,M.lot,0);for(const sd of [-1,1])mk(2.2,L,0.045,M.sidewalk,5.9*sd);
+  for(let t=3;t<L-3;t+=9){const g=new THREE.PlaneGeometry(0.18,3);g.rotateX(-Math.PI/2);const m=new THREE.Mesh(g,OSH.dash||(OSH.dash=new THREE.MeshBasicMaterial({color:0xe8d27a})));m.rotation.y=ang;const f=t/L;m.position.set(x0+(x1-x0)*f,0.05,z0+(z1-z0)*f);scene.add(m);}
+  const pts=[[x0,z0],[x1,z1]];ROADS2.push(pts);mine.add(pts);HOOD_STREETS.push([x0,z0,x1,z1]);}
+function oshLoad(){if(OSH.loading)return;OSH.loading=true;Promise.all([fetch('models/houses/onshape.json').then(r=>r.ok?r.json():null),fetch('models/ix/ramps.json').then(r=>r.ok?r.json():null)])
+  .then(([J,R])=>{if(!J)return;OSH.J=J;for(const t in J){OSH.geo[t]={};for(const cat in J[t].mesh)OSH.geo[t][cat]=oshGeo(J[t].mesh[cat]);}stackLane(R||[]);}).catch(e=>console.warn('osh',e));}
+function stackLane(R){if(OSH.built)return;OSH.built=true;const mine=new Set(),legs=[];
+  for(const r of R){const fx=r.fx+IX.x,fz=r.fz+IX.z,dx=r.fx-r.x,dz=r.fz-r.z,dl=Math.hypot(dx,dz)||1,ux=dx/dl,uz=dz/dl,sx=fx+ux*16,sz=fz+uz*16;
+    oshStreet(fx-ux,fz-uz,sx,sz,mine);const n=oshNearRoad(sx,sz,mine);if(!n||n.d>800)continue;
+    const cA=[n.x,sz],cB=[sx,n.z],bad=c=>{let b=0;for(let t=0;t<=1;t+=0.04){if(ixOcc(sx+(c[0]-sx)*t,sz+(c[1]-sz)*t,0))b++;if(ixOcc(c[0]+(n.x-c[0])*t,c[1]+(n.z-c[1])*t,0))b++;}return b;};
+    const c=bad(cA)<=bad(cB)?cA:cB;oshStreet(sx,sz,c[0],c[1],mine);oshStreet(c[0],c[1],n.x,n.z,mine);legs.push([sx,sz,c[0],c[1]],[c[0],c[1],n.x,n.z]);
+    OSH.ramps=(OSH.ramps||[]).concat([{x:fx,z:fz,ux,uz}]);}
+  const types=['A','B','C'];let ti=0;const placed=[];
+  for(const [ax,az,bx,bz] of legs){const L=Math.hypot(bx-ax,bz-az);if(L<40)continue;const ux=(bx-ax)/L,uz=(bz-az)/L;
+    for(let d=24;d<=L-20;d+=27)for(const sd of [-1,1]){const t=types[ti%3],H=OSH.J[t],nx=-uz*sd,nz=ux*sd,off=4.6+2.4+5.5+H.D/2,hx=ax+ux*d+nx*off,hz=az+uz*d+nz*off,R2=Math.ceil(Math.max(H.W,H.D)/2+5);
+      if(ixOcc(hx,hz,R2)||solidNear(hx,hz,R2)||inDeepWater(hx,hz)||placed.some(q=>Math.hypot(q.x-hx,q.z-hz)<R2+q.r))continue;
+      const nr=oshNearRoad(hx,hz,null);if(nr&&nr.d<off-1.5)continue;
+      placed.push({x:hx,z:hz,r:R2});oshHouse(t,hx,hz,Math.atan2(-nx,-nz),ti);ti++;}}
+  oshBuild();console.log('[osh] streets',mine.size,'houses',OSH.houses.length);}
+// physics + bookkeeping per house; the visuals are drawn by oshBuild() as one InstancedMesh per (house type, part category)
+function oshHouse(t,hx,hz,yaw,v){const H=OSH.J[t],y=terrainH(hx,hz),c=Math.cos(yaw),s=Math.sin(yaw);
+  const W=(lx,lz)=>[hx+lx*c+lz*s,hz-lx*s+lz*c],box=(x0,z0,x1,z1)=>{const q=[W(x0,z0),W(x1,z0),W(x0,z1),W(x1,z1)];return[Math.min(...q.map(e=>e[0])),Math.min(...q.map(e=>e[1])),Math.max(...q.map(e=>e[0])),Math.max(...q.map(e=>e[1]))];};
+  for(const k of H.cols){const b=box(k[0],k[1],k[2],k[3]);const cl=addCollider(b[0],b[1],b[2],b[3],y+k[5]);cl.y0=y+k[4];}
+  const flat=py=>({ax:0,az:0,ay:py,bx:1,bz:0,by:py,ux:1,uz:0,L:1,hw:1,hi:-1,osh:1});
+  for(const q of H.plates){const b=box(q[0],q[1],q[2],q[3]),py=y+q[4];FLOOR_PLATES.push({x0:b[0],z0:b[1],x1:b[2],z1:b[3],y:py,s:flat(py)});}
+  for(const st of H.stairs){const b=box(st.x0,st.z0,st.x1,st.z1);FLOOR_PLATES.push({x0:b[0],z0:b[1],x1:b[2],z1:b[3],y:y+st.y1,s:flat(y+st.y1),
+    ramp:(x,z)=>{const lz=(x-hx)*s+(z-hz)*c;let f=clamp((lz-st.z0)/(st.z1-st.z0),0,1);if(st.dir<0)f=1-f;return y+st.y0+(st.y1-st.y0)*f;}});}
+  const dp=W(H.door.x,H.door.z),op=W(H.door.x,H.door.z+2.2);OSH.houses.push({dx:dp[0],dz:dp[1],ox:op[0],oz:op[1],y,t,x:hx,z:hz,yaw,v,wc:OSH_WALLS[(v*7+3)%OSH_WALLS.length],open:false});}
+function oshBuild(){const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0),one=new THREE.Vector3(1,1,1),col=new THREE.Color();OSH.doorIM={};
+  const mat=h=>m4.compose(new THREE.Vector3(h.x,h.y,h.z),q.setFromAxisAngle(Y,h.yaw),one);
+  for(const t in OSH.geo){const hs=OSH.houses.filter(h=>h.t===t);if(!hs.length)continue;hs.forEach((h,i)=>h.ii=i);
+    for(const cat in OSH.geo[t]){const tint=cat==='wall'||cat==='wall2';const im=new THREE.InstancedMesh(OSH.geo[t][cat],oshMat(cat,tint?0xffffff:null),hs.length);
+      hs.forEach((h,i)=>{im.setMatrixAt(i,mat(h));if(tint)im.setColorAt(i,col.setHex(h.wc));});
+      im.frustumCulled=false;im.castShadow=!/glass|slab|drive/.test(cat);im.receiveShadow=true;if(cat==='glass')im.renderOrder=2;scene.add(im);if(cat==='door')OSH.doorIM[t]=im;}}
+  // lawns + garden trees
+  const lg=new THREE.PlaneGeometry(1,1);lg.rotateX(-Math.PI/2);const lawn=new THREE.InstancedMesh(lg,new THREE.MeshLambertMaterial({color:0x5f8f3e}),OSH.houses.length);
+  const tr=[];OSH.houses.forEach((h,i)=>{const H=OSH.J[h.t],c=Math.cos(h.yaw),s=Math.sin(h.yaw),W=(lx,lz)=>[h.x+lx*c+lz*s,h.z-lx*s+lz*c],lc=W(0,-0.35);
+    m4.compose(new THREE.Vector3(lc[0],h.y+0.02,lc[1]),q.setFromAxisAngle(Y,h.yaw),new THREE.Vector3(H.W+10,1,H.D+11.3));lawn.setMatrixAt(i,m4);
+    for(const [lx,lz] of [[-H.W/2-3,-H.D/2-3],[H.W/2+3,-H.D/2-2.5],[(h.v%2?1:-1)*(H.W/2+2.6),H.D/2+3]]){const w=W(lx,lz);tr.push([w[0],h.y,w[1],0.85+((h.v*13+lx*7)&7)/20]);}});
+  lawn.receiveShadow=true;lawn.frustumCulled=false;scene.add(lawn);
+  const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18,0.25,2.4,7),new THREE.MeshLambertMaterial({color:0x6b4a30}),tr.length),crown=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1.7,1),new THREE.MeshLambertMaterial({color:0x3f7a35}),tr.length);
+  tr.forEach((e,i)=>{m4.compose(new THREE.Vector3(e[0],e[1]+1.2*e[3],e[2]),q.identity(),new THREE.Vector3(e[3],e[3],e[3]));trunk.setMatrixAt(i,m4);m4.compose(new THREE.Vector3(e[0],e[1]+3.3*e[3],e[2]),q.identity(),new THREE.Vector3(e[3],e[3]*1.2,e[3]));crown.setMatrixAt(i,m4);});
+  for(const m of [trunk,crown]){m.frustumCulled=false;m.castShadow=true;scene.add(m);}}
+// front doors swing out of the way while you're next to them on foot
+function oshTick(dt){if(!OSH.houses.length||!OSH.doorIM)return;OSH.tt=(OSH.tt||0)-dt;if(OSH.tt>0)return;OSH.tt=0.15;const px=player.x,pz=player.z,foot=!player.inCar;
+  const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),Y=new THREE.Vector3(0,1,0);
+  for(const h of OSH.houses){const near=foot&&Math.abs(px-h.dx)<3.2&&Math.abs(pz-h.dz)<3.2;if(near===h.open)continue;h.open=near;const im=OSH.doorIM[h.t];if(!im)continue;
+    m4.compose(new THREE.Vector3(h.x,h.y,h.z),q.setFromAxisAngle(Y,h.yaw),new THREE.Vector3(1,near?0.001:1,1));im.setMatrixAt(h.ii,m4);im.instanceMatrix.needsUpdate=true;}}
+function oshSpawn(){if(!OSH.houses.length){setTimeout(oshSpawn,500);return;}const h=OSH.houses[0];if(player.inCar)exitCarNow(true);
+  player.x=h.ox;player.z=h.oz;player.y=h.y+0.05;player.vy=0;if(player.human&&player.human.g)player.human.g.position.set(player.x,player.y,player.z);
+  if(typeof toast==='function')toast('Stack Lane · houses built in Onshape — walk in the front door');}
 function underHwy(x,z){for(const s of SEGS){const rx=x-s.ax,rz=z-s.az,t=(rx*s.ux+rz*s.uz)/s.L;if(t<0||t>1)continue;if(Math.abs(rx*s.uz-rz*s.ux)<s.hw+3&&s.ay+(s.by-s.ay)*t>2)return true;}return false;}
 function railPush(p,r){if(p.deck&&p.deck.ix)return ixRail(p,r);let need=null,best=1e9;
   for(const s of SEGS){const rx=p.x-s.ax,rz=p.z-s.az,t=(rx*s.ux+rz*s.uz)/s.L;if(t<-0.02||t>1.02)continue;const h=s.ay+(s.by-s.ay)*clamp(t,0,1);if(Math.abs(h-p.y)>2.5)continue;
@@ -471,7 +536,7 @@ function collide(p,r){
   for(let gx=Math.floor((p.x-r)/CH);gx<=Math.floor((p.x+r)/CH);gx++)for(let gz=Math.floor((p.z-r)/CH);gz<=Math.floor((p.z+r)/CH);gz++){
     const list=cgrid.get(ckey(gx,gz)); if(!list)continue;
     for(const c of list){
-      if(c.s===cstamp||c.off)continue; c.s=cstamp; if(p.y!=null&&p.y>c.h-0.4)continue;
+      if(c.s===cstamp||c.off)continue; c.s=cstamp; if(p.y!=null&&(p.y>c.h-0.4||(c.y0!=null&&p.y<c.y0-1.6)))continue;
       const cx=clamp(p.x,c.minX,c.maxX), cz=clamp(p.z,c.minZ,c.maxZ);
       const dx=p.x-cx, dz=p.z-cz, d2=dx*dx+dz*dz;
       if(d2>=r*r)continue;
@@ -3064,7 +3129,7 @@ function updatePlayerFoot(dt,inp){
   if(!S.chute&&player.vy<-14&&!S.chuteHint){S.chuteHint=true;toast('Press F or Space to open your parachute');}
   if(player.y<g){if(vyb<-15&&wsurf<-90)damagePlayer((-vyb-15)*6,'Fell');if(wsurf>-90&&vyb<-4){for(let i=0;i<16;i++)emit(player.x,g+1.1,player.z,rand(-3,3),rand(2,6),rand(-3,3),0xffffff,0.8,0.6,1.5);thud(0.4);}player.y=g;player.vy=0;S.chuteHint=false;if(S.chute){S.chute=0;CHUTE.visible=false;}}
   if(S.chute){CHUTE.position.set(player.x,player.y+4.6,player.z);CHUTE.rotation.y=player.h;}
-  if(dk&&player.y>1.5)railPush(player,0.4);else collide(player,0.4);
+  if(dk&&player.y>1.5&&!(dk.s&&dk.s.osh))railPush(player,0.4);else collide(player,0.4);
   const spd=Math.hypot(player.vx,player.vz),running=spd>6;
   player.phase+=(spd<3?spd*3.6:6+spd*0.65)*dt;
   animHuman(player.human,player.phase,player.y>g+0.05?0.5:Math.min(1.3,spd/4),running);
@@ -3532,7 +3597,7 @@ function frame(now){
     const inp=axes();
     if(S.entry)updateEntry(S.stars>0?dt*2.2:dt);else if(S.exit)updateExit(dt);else if(player.inCar)updatePlayerCar(dt,inp);else if(!player.inAir)updatePlayerFoot(dt,inp);
   }
-  updateCars(dt);updateAir(dt);updatePeds(dt);updateLife(dt);updateJobs(dt);updateAirTraffic(dt);updatePedTag(dt);updateArenas(dt);updateReactions(dt);updateCull(dt);updateLobby(dt);updateHouseRob(dt);updateNews(dt);updateRealLife(dt);updateFree(dt);updateFinds(dt);updateAvatars(dt);updateVend(dt);updateAnimLayers(dt);updateSkyMap(dt);updateStunts(rdt),arcUpdate(rdt),updateCrew(rdt);updateWeapons(dt,rdt);updateMotos(dt);updateLively(dt);updateGTA(dt);updateCities(dt);updateParts(dt);if(S.started)worldFx(dt);
+  updateCars(dt);updateAir(dt);updatePeds(dt);updateLife(dt);updateJobs(dt);updateAirTraffic(dt);updatePedTag(dt);updateArenas(dt);updateReactions(dt);updateCull(dt);updateLobby(dt);oshTick(dt);updateHouseRob(dt);updateNews(dt);updateRealLife(dt);updateFree(dt);updateFinds(dt);updateAvatars(dt);updateVend(dt);updateAnimLayers(dt);updateSkyMap(dt);updateStunts(rdt),arcUpdate(rdt),updateCrew(rdt);updateWeapons(dt,rdt);updateMotos(dt);updateLively(dt);updateGTA(dt);updateCities(dt);updateParts(dt);if(S.started)worldFx(dt);
   if(S.started){
     updateHeat(dt);updateMission(dt);updateCash(dt);updateShops(dt);updateHalls(dt);
     if(S.deadT>0){S.deadT-=dt;if(S.deadT<=0)respawn();}
@@ -5627,7 +5692,7 @@ function stuntSpawn(){try{const back=78;let best=null;for(const r of STUNT.ramps
   if(!best)return false;const r=best.r,h=Math.atan2(r.ux,r.uz),c=spawnCar(best.sx,best.sz,h,'parked',false,'coupe');c.mode='player';c.s=0;c.vx=c.vz=0;player.inCar=c;player.x=c.x;player.z=c.z;player.h=h;player.human.g.visible=false;lookIdle=2;camYaw=h+Math.PI;STUNT.spawn={x:best.sx,z:best.sz,h,id:r.id};
   toast('Stunt jump straight ahead · floor it (W) and hit the ramp · J = try again');return true;}catch(e){return false;}}
 function start(){
-  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();stuntSetup();arcSetup();setTimeout(surfLoad,2500);setTimeout(skyMapLoad,3500);setTimeout(carDetailLoad,3000);setTimeout(ixLoad,4000);if(/[?&]spawn=stack\b/.test(location.search))setTimeout(ixSpawn,6000);setTimeout(carModelLoad,2200);setTimeout(superShowcase,1800);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
+  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();stuntSetup();arcSetup();setTimeout(surfLoad,2500);setTimeout(skyMapLoad,3500);setTimeout(carDetailLoad,3000);setTimeout(ixLoad,4000);if(/[?&]spawn=stack\b/.test(location.search))setTimeout(ixSpawn,6000);if(/[?&]spawn=lane\b/.test(location.search))setTimeout(oshSpawn,6000);setTimeout(carModelLoad,2200);setTimeout(superShowcase,1800);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
   {const fb=document.createElement('button');fb.id='freeBtn';fb.textContent='FREE PLAY (B)';fb.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:30;padding:5px 12px;border:0;border-radius:8px;background:rgba(45,211,111,.85);color:#062;font:700 12px Segoe UI,Arial,sans-serif;cursor:pointer';fb.addEventListener('click',e=>{e.stopPropagation();freeToggle();});document.body.appendChild(fb);}
   if(isTouch){$('touch').hidden=false;$('hint').hidden=true;}
   camYaw=player.h+Math.PI;
