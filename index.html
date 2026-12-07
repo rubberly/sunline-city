@@ -403,11 +403,11 @@ function ixLoad(){
     IX.C=dv.getFloat32(20,true);IX.x0=dv.getFloat32(12,true)+IX.x;IX.z0=dv.getFloat32(16,true)+IX.z;IX.A=new Uint16Array(buf,24,IX.K*IX.NX*IX.NZ);IX.y=terrainH(IX.x,IX.z);
     IX.bx0=IX.x0;IX.bz0=IX.z0;IX.bx1=IX.x0+IX.NX*IX.C;IX.bz1=IX.z0+IX.NZ*IX.C;IX.ready=true;}).catch(e=>console.warn('ix',e));
   if(!THREE.GLTFLoader)return;const TL=new THREE.TextureLoader(),tex=(n,rgb)=>{const t=TL.load('models/tex/'+n);t.wrapS=t.wrapT=THREE.RepeatWrapping;if(rgb)t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return t;};
-  const MATS={asphalt:new THREE.MeshStandardMaterial({map:tex('asphalt.jpg',1),normalMap:tex('asphalt_n.jpg'),color:0xb4b4b6,roughness:0.82,metalness:0}),
+  const MATS={asphalt:new THREE.MeshStandardMaterial({map:tex('asphalt.jpg',1),normalMap:tex('asphalt_n.jpg'),color:0xc8c8ca,roughness:0.82,metalness:0}),
     concrete:new THREE.MeshStandardMaterial({map:tex('concrete.jpg',1),normalMap:tex('concrete_n.jpg'),color:0xd8d4cc,roughness:0.9,metalness:0}),
     line:new THREE.MeshStandardMaterial({color:0xf2f0e6,roughness:0.6,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2})};
   new THREE.GLTFLoader().load('models/ix/interchange.glb',gl=>{const root=gl.scene;root.traverse(o=>{if(!o.isMesh)return;const ms=Array.isArray(o.material)?o.material:[o.material];
-      const mm=ms.map(m=>MATS[(m&&m.name||'').replace(/\.\d+$/,'')]||MATS.concrete);o.material=Array.isArray(o.material)?mm:mm[0];o.castShadow=true;o.receiveShadow=true;});
+      const mm=ms.map(m=>MATS[(m&&m.name||'').replace(/\.\d+$/,'')]||MATS.concrete);o.material=Array.isArray(o.material)?mm:mm[0];o.castShadow=mm[0]===MATS.concrete;o.receiveShadow=true;});
     root.position.set(IX.x,terrainH(IX.x,IX.z),IX.z);scene.add(root);IX.mesh=root;},undefined,e=>console.warn('ix glb',e));}
 // ?spawn=stack (or ixSpawn() from the console): put the player in a supercar on the top deck of Sunline Stack, facing down a long straight
 function ixSpawn(){if(!IX.ready){setTimeout(ixSpawn,500);return;}const P=IX.NX*IX.NZ;let best=null;
