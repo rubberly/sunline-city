@@ -700,7 +700,7 @@ const M={
 {
   const shp=pts=>{const geo=new THREE.ShapeGeometry(new THREE.Shape(pts.map(p=>new THREE.Vector2(p[0],-p[1]))));geo.rotateX(-Math.PI/2);return geo;};
   const lg=shp(COAST);{const uv=lg.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*0.16,uv.getY(i)*0.16);}
-  const g=new THREE.Mesh(lg,new THREE.MeshLambertMaterial({color:0xffffff,map:GT.grassBig,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:6}));g.receiveShadow=true;scene.add(g);
+  const g=new THREE.Mesh(lg,new THREE.MeshLambertMaterial({color:0xffffff,map:GT.grassBig,side:THREE.DoubleSide}));g.receiveShadow=true;scene.add(g);   // no polygonOffset: a slope-scaled push let the sand plane underneath win at grazing angles (sand-coloured ground ahead of the player)
   const sandT=GT.sand.clone();sandT.repeat.set(1,1);sandT.needsUpdate=true;
   const sg=shp(COAST_SAND);{const uv=sg.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*0.1,uv.getY(i)*0.1);}
   const sm=new THREE.Mesh(sg,new THREE.MeshLambertMaterial({map:sandT,side:THREE.DoubleSide}));sm.position.y=-0.04;sm.receiveShadow=true;scene.add(sm);
