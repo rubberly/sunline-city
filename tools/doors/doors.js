@@ -50,7 +50,7 @@ function section(tris, z0, dy) {
 }
 const r3 = v => Math.round(v * 1000) / 1000;
 // smooth "outer x at height y" for the door's lower panel, from several slices through the door
-function xProfile(tris, zs, y0, y1) {
+function xProfile(tris, zs, y0, y1, clampIn) {
   const dy = 0.02, S = zs.map(z => section(tris, z, dy));
   const ys = [], xs = [];
   for (let y = y0; y <= y1 + 1e-6; y += dy) {
@@ -62,7 +62,8 @@ function xProfile(tris, zs, y0, y1) {
   const med = xs.map((_, i) => { const w = xs.slice(Math.max(0, i - 3), i + 4).sort((a, b) => a - b); return w[w.length >> 1]; });
   const sm = med.map((_, i) => { const w = med.slice(Math.max(0, i - 2), i + 3); return w.reduce((a, b) => a + b, 0) / w.length; });
   const mm = sm.slice().sort((a, b) => a - b)[sm.length >> 1];
-  return ys.map((y, i) => [r3(Math.min(sm[i], mm + 0.05)), r3(y)]);
+  const top = Math.max(...sm.map(v => Math.min(v, mm + 0.05)));
+  return ys.map((y, i) => [r3(Math.max(Math.min(sm[i], mm + 0.05), clampIn ? top - 0.07 : -9)), r3(y)]);
 }
 function chaikin(pts, n) { // round the window's top line
   let p = pts;
@@ -82,6 +83,13 @@ function inset(poly, d) { // miter offset toward the inside of a simple polygon
   }
   return out;
 }
+function dedupe(p, d) { const o = []; for (const q of p) { const l = o[o.length - 1]; if (!l || Math.hypot(q[0] - l[0], q[1] - l[1]) > d) o.push(q); } const f = o[0], l = o[o.length - 1]; if (Math.hypot(f[0] - l[0], f[1] - l[1]) < d) o.pop(); return o; }
+function segX(a, b, c, d) { const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; }
+function untangle(p) { // drop vertices until no two edges cross
+  for (let guard = 0; guard < 400; guard++) { const n = p.length; let hit = -1;
+    for (let i = 0; i < n && hit < 0; i++) for (let j = i + 2; j < n; j++) { if (i === 0 && j === n - 1) continue; if (segX(p[i], p[(i + 1) % n], p[j], p[(j + 1) % n])) { hit = (i + 1) % n; break; } }
+    if (hit < 0) return p; p = p.filter((_, k) => k !== hit); }
+  return p; }
 function norm(v) { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; }
 function roundRect(z0, z1, y0, y1, rb) { // door panel outline with rounded bottom corners
   const p = [];
@@ -104,7 +112,7 @@ KINDS.forEach((k, idx) => {
   const zs = [];
   for (let i = 1; i <= 5; i++) zs.push(S.zR + (S.zF - S.zR) * i / 6);
   const top = Math.max(...S.win.map(p => p[1]));
-  const lower = xProfile(tris, zs, S.sill - 0.04, S.belt + 0.02);
+  const lower = xProfile(tris, zs, S.sill - 0.04, S.belt + 0.02, true);
   const upper = xProfile(tris, zs, S.belt, top + 0.02);
   let xb = lower[lower.length - 2][0], xt = upper[upper.length - 1][0];
   const xo = Math.max(...lower.map(p => p[0]));
@@ -112,8 +120,9 @@ KINDS.forEach((k, idx) => {
   // window outline: rear-bottom, up the B-pillar, along the (rounded) top, down the A-pillar, back along the belt
   const topLine = chaikin(S.win, 3);
   const zA = S.win[S.win.length - 1][0];
-  const winO = [[S.win[0][0], S.belt], ...topLine, [zA, S.belt]];
-  const winI = inset(winO, S.frameless ? 0.0 : 0.045).map(p => [p[0], Math.max(p[1], S.belt + 0.012)]);
+  const winO = dedupe([[S.win[0][0], S.belt], ...topLine, [zA, S.belt]], 0.012);
+  const winI = untangle(dedupe(inset(winO, S.frameless ? 0.0 : 0.045).map(p => [Math.max(p[0], S.win[0][0] + (S.frameless ? 0 : 0.045)), Math.max(p[1], S.belt + 0.012)]), 0.012));
+  for (let it = 0; it < 50; it++) { const n = winI.length; let bad = -1; for (let i = 0; i < n; i++) { const a = winI[(i + n - 1) % n], b = winI[i], c = winI[(i + 1) % n]; const u = norm([b[0] - a[0], b[1] - a[1]]), v = norm([c[0] - b[0], c[1] - b[1]]); if (u[0] * v[0] + u[1] * v[1] < -0.96) { bad = i; break; } } if (bad < 0) break; winI.splice(bad, 1); }
   const panel = roundRect(S.zR, S.zF, S.sill, S.belt, 0.06);
   const hx = xo + 0.004, hz = S.zF; // hinge line at the door's front edge
   const D = { idx, top, mode: S.mode, hinge: [r3(hx), r3(hz)], src: S.src, sill: S.sill, belt: S.belt, zF: S.zF, zR: S.zR, xo: r3(xo),

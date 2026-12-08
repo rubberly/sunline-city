@@ -2607,7 +2607,7 @@ var DOORS=null;const DOOR_M={};
 function doorMat(k){if(DOOR_M[k])return DOOR_M[k];const L=c=>new THREE.MeshLambertMaterial({color:c});let m;
   if(k==='glass')m=M.glass;else if(k==='chrome'||k==='ichrome')m=envMat(new THREE.MeshStandardMaterial({color:0xdfe2e6,metalness:1,roughness:0.14}),1.1);
   else if(k==='mirror')m=envMat(new THREE.MeshStandardMaterial({color:0xcfd6dd,metalness:1,roughness:0.03}),1.4);else if(k==='amber')m=new THREE.MeshLambertMaterial({color:0xff9a2a,emissive:0x7a3000});
-  else if(k==='trim')m=new THREE.MeshStandardMaterial({color:0x121315,metalness:0.2,roughness:0.5});else if(k==='interior')m=L(0x2c2d31);else if(k==='interior2')m=L(0x5b5249);else if(k==='itrim'||k==='cab_trim')m=L(0x141517);
+  else if(k==='trim'||k==='frame')m=new THREE.MeshStandardMaterial({color:0x121315,metalness:0.2,roughness:0.5});else if(k==='interior')m=L(0x2c2d31);else if(k==='interior2')m=L(0x5b5249);else if(k==='itrim'||k==='cab_trim')m=L(0x141517);
   else if(k==='cab_seat')m=L(0x3b3431);else if(k==='cab_carpet')m=L(0x1d1d20);else if(k==='cab_dash')m=L(0x26272b);else if(k==='liner')m=new THREE.MeshLambertMaterial({color:0x1b1c1f,side:THREE.BackSide});else m=L(0x808080);
   return DOOR_M[k]=m;}
 function doorsLoad(){fetch('models/doors/doors.json').then(r=>r.json()).then(j=>{const D={};for(const k in j.kinds){const K=j.kinds[k],geo={};
@@ -2628,19 +2628,19 @@ function doorFit(c){if(!DOORS||c.doorFit||!c.doorL||c.kn||c.moto||c.boat||!c.cm|
   const base=c.kind==='taxi'?'sedan':c.kind,key=c.hi?base:(base==='sedan'?'sedanB':base),D=DOORS[key];if(!D)return;
   const dl=c.doorL,old=new Set();dl.traverse(o=>{if(o.isMesh)old.add(o);});for(const q of [...dl.children])dl.remove(q);c.paint=c.paint.filter(m=>!old.has(m));
   dl.position.set(D.hinge[0],0,D.hinge[1]);dl.rotation.set(0,0,0);dl.visible=true;
-  const inn=new THREE.Group();inn.rotation.order='YXZ';dl.add(inn);c.doorIn=inn;c.doorUp=D.mode==='up';
+  const inn=new THREE.Group();inn.rotation.order='YXZ';dl.add(inn);c.doorIn=inn;c.doorUp=D.mode==='up';const gIn=new THREE.Group(),gSm=new THREE.Group();inn.add(gIn,gSm);c.doorInner=gIn;c.doorSmall=gSm;
   const pm=c.body.material,add=(cat,mat,par)=>{const g=D.geo[cat];if(!g)return null;const m=new THREE.Mesh(g,mat);m.castShadow=cat==='paint'||cat==='interior';par.add(m);return m;};
-  if(c.hi){const H=c.hiH;doorCut(H,D);if(H.skinN<50)return;const sk=new THREE.Mesh(H.skin,pm);sk.position.set(-D.hinge[0],0,-D.hinge[1]);sk.castShadow=true;inn.add(sk);c.paint.push(sk);
+  if(c.hi){const H=c.hiH;doorCut(H,D);if(H.skinN<50)return;const sm=pm.clone();sm.side=THREE.DoubleSide;const sk=new THREE.Mesh(H.skin,sm);sk.position.set(-D.hinge[0],0,-D.hinge[1]);sk.castShadow=true;inn.add(sk);c.paint.push(sk);
     if(!c.dentG)c.body.geometry=H.cut;
-    for(const cat of ['interior','interior2','itrim','ichrome'])add(cat,doorMat(cat),inn);
+    for(const cat of ['interior','interior2','itrim','ichrome'])add(cat,doorMat(cat),gIn);
     const cab=new THREE.Group();cab.position.set(D.hinge[0],0,D.hinge[1]);for(const cat of ['cab_seat','cab_carpet','cab_dash','cab_trim'])add(cat,doorMat(cat),cab);
     const w=(D.xo-0.08)*2,h=D.top-D.sill,len=D.zF-D.zR+1.2,ln=new THREE.Mesh(new THREE.BoxGeometry(w,h,len),doorMat('liner'));ln.position.set(-D.hinge[0],D.sill+h/2,(D.zF+D.zR)/2-0.25-D.hinge[1]);cab.add(ln);
     c.mesh.add(cab);c.cabin=cab;}
-  else{const p=add('paint',pm,inn);if(p)c.paint.push(p);for(const cat of ['glass','trim','chrome','mirror','amber','interior','interior2','itrim','ichrome'])add(cat,doorMat(cat),inn);}
+  else{const p=add('paint',pm,inn);if(p)c.paint.push(p);for(const cat of ['glass','frame'])add(cat,doorMat(cat),inn);for(const cat of ['trim','chrome','mirror','amber'])add(cat,doorMat(cat),gSm);for(const cat of ['interior','interior2','itrim','ichrome'])add(cat,doorMat(cat),gIn);}
   c.doorFit=true;}
 // per frame: dihedral doors lift instead of swinging out; a badly damaged car's door hangs loose and flaps
-function doorTick(dt){for(const c of cars){const I=c.doorIn;if(!I||!c.doorL)continue;const dx=c.x-camera.position.x,dz=c.z-camera.position.z;if(dx*dx+dz*dz>4900)continue;
-  const ry=c.doorL.rotation.y,a=Math.max(0,-ry/1.15);
+function doorTick(dt){for(const c of cars){const I=c.doorIn;if(!I||!c.doorL)continue;const dx=c.x-camera.position.x,dz=c.z-camera.position.z,d2=dx*dx+dz*dz;
+  const ry=c.doorL.rotation.y,a=Math.max(0,-ry/1.15);c.doorSmall.visible=d2<1600;c.doorInner.visible=a>0.01||c.hp<45||d2<100;if(c.cabin)c.cabin.visible=d2<900&&c.doorL.visible;if(d2>4900)continue;
   if(c.doorUp){I.rotation.y=-ry*0.8;I.rotation.x=a*1.05;}
   else if(c.hp<45&&a<0.02&&c.mode!=='wreck'){c._dw=(c._dw||0)+dt;const sp=Math.min(1,Math.hypot(c.vx||0,c.vz||0)/12+Math.abs(c.s||0)/12);I.rotation.y=-(0.07+0.06*sp*(0.5+0.5*Math.sin(c._dw*5.5)));}
   else if(I.rotation.y!==0)I.rotation.y=0;}}
