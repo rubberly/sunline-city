@@ -1738,6 +1738,7 @@ function makeHuman(o){
   return{g,chest,head,hipL:L.hip,hipR:R.hip,kneeL:L.knee,kneeR:R.knee,shL:AL.sh,shR:AR.sh,elL:AL.el,elR:AR.el,breath:Math.random()*6,umb,phone:!!o.phone,elder:!!o.elder,look:o};
 }
 function animHuman(h,phase,amt,run){
+  if(h._off)return;
   h.sa=h.sa==null?amt:h.sa+(amt-h.sa)*0.16;h.sr=h.sr==null?(run?1:0):h.sr+((run?1:0)-h.sr)*0.1;amt=h.sa;const rb=h.sr;
   const s=Math.sin(phase),c=Math.cos(phase);
   h.hipL.rotation.x=-s*0.55*amt;h.hipR.rotation.x=s*0.55*amt;
@@ -2775,7 +2776,7 @@ function updatePeds(dt){
     p.bumpCd=Math.max(0,p.bumpCd-dt);
     if(p.state==='walk'){
       if(d2p>330)resetPed(p,false);
-      if(p.type==='cop'&&S.stars>0&&onFoot&&d2p<50){p.state='copchase';p.said=false;continue;}
+      if(p.type==='cop'&&S.stars>0&&onFoot&&d2p<50&&losClear(p.x,p.z,player.x,player.z)){p.state='copchase';p.said=false;continue;}
       const jog=p.type==='jogger',hurry=(GFX.rain>0.4&&!p.h.umb)||jog;let sp=p.speed*(hurry&&!jog?2.3:1)*(p.h.elder?0.65:1);
       if(p.photoT>0){p.photoT-=dt;sp=0;}else if(p.type==='tourist'&&Math.random()<dt*0.04)p.photoT=3;
       const q0=perim(p.bi,p.bj,p.t),fx=q0.hx*p.dir,fz=q0.hz*p.dir;
@@ -2843,7 +2844,7 @@ function updatePeds(dt){
     } else if(p.state==='copchase'){
       const dx=player.x-p.x,dz=player.z-p.z,dist=Math.hypot(dx,dz);
       if(!onFoot||S.stars===0||dist>70){backToPath(p);continue;}
-      if(dist<40)S.copSeen=true;if(!p.said){p.said=true;say(p,pick(['Freeze! Police!','Stop right there!','On the ground!']));}
+      if(dist<40&&(dist<8||losClear(p.x,p.z,player.x,player.z)))S.copSeen=true;if(!p.said){p.said=true;say(p,pick(['Freeze! Police!','Stop right there!','On the ground!']));}
       p.h.g.rotation.y=Math.atan2(dx,dz);
       if(dist>1.1){p.x+=dx/dist*5.4*dt;p.z+=dz/dist*5.4*dt;collide(p,0.35);p.y=groundAt(p.x,p.z);p.phase+=9.5*dt;animHuman(p.h,p.phase,1.25,true);}
       else{animHuman(p.h,0,0,false);p.h.shR.rotation.x=-1.4;p.h.shL.rotation.x=-1.4;S.copNear=true;}
@@ -2981,7 +2982,16 @@ function toast(msg,cls){const d=document.createElement('div');d.className='t'+(c
 let bigTimer=0;
 function big(title,sub,good){$('bigT').textContent=title;$('bigT').className=good?'good':'';$('bigS').textContent=sub||'';$('big').hidden=false;bigTimer=3;}
 function addMoney(n){S.money=Math.max(0,S.money+n);try{localStorage.setItem('sunline-money',S.money);}catch(e){}}
+// clear line of sight between two points (buildings block it)
+function losClear(ax,az,bx,bz){const d=Math.hypot(bx-ax,bz-az),k=Math.ceil(d/3);for(let i=1;i<k;i++){const u=i/k;if(pointBlocked(ax+(bx-ax)*u,1.6,az+(bz-az)*u))return false;}return true;}
+// is any officer (on foot or in a cruiser) able to see you right now?
+function copWitness(){const t=player.inCar||player,ty=t.y||0;
+  for(const p of peds){if(p.type!=='cop'||p.dead||p.state==='down'||p.state==='getup')continue;const d=Math.hypot(p.x-t.x,p.z-t.z);if(d<45&&Math.abs(p.y-ty)<5&&losClear(p.x,p.z,t.x,t.z))return true;}
+  for(const c of cars){if(c===player.inCar||!(c.mode==='police'||c.police&&c.mode!=='wreck'))continue;const d=Math.hypot(c.x-t.x,c.z-t.z);if(d<65&&Math.abs((c.y||0)-ty)<5&&losClear(c.x,c.z,t.x,t.z))return true;}
+  return false;}
+const CRIME_FORCED=/Tipped off|Stolen package/;
 function addCrime(n,why){
+  if(!CRIME_FORCED.test(why||'')&&!(S.stars>0&&S.seen)&&!copWitness()){if(!(clock-(S.unseenT||-99)<6)){S.unseenT=clock;toast('No cops saw that','good');}return;}
   if(S.crimeCd>0&&S.stars>0){S.heatT=0;return;}
   const before=S.stars;S.stars=Math.min(5,S.stars+n);S.heatT=0;S.crimeCd=1.5;
   if(S.stars>before)toast((why||'Crime')+' · wanted level '+S.stars,'bad');
@@ -3270,7 +3280,7 @@ function blockedAhead(c){
   return false;
 }
 function updateAICar(c,dt){
-  const cop=c.mode==='police';const tgt=player.inCar||player;
+  const cop=c.mode==='police';const tgt=(cop&&c.chase&&!S.seen&&S.lastSeen)?S.lastSeen:(player.inCar||player);
   let desired=c.cruise,direct=false,tx,tz;
   if(cop&&c.chase){
     const dist=Math.hypot(tgt.x-c.x,tgt.z-c.z);desired=31;
@@ -3361,13 +3371,14 @@ function updateHeat(dt){
   const want=[0,1,2,4,6,8][S.stars];
   const chasing=cars.filter(c=>c.mode==='police'&&c.chase);
   S.seen=false;
-  for(const c of chasing){if(Math.hypot(c.x-tgt.x,c.z-tgt.z)<75){S.seen=Math.abs((c.y||0)-(tgt.y||0))<4;if(S.seen)break;}}
-  if(S.copSeen)S.seen=true;
+  for(const c of chasing){if(Math.hypot(c.x-tgt.x,c.z-tgt.z)<75){S.seen=Math.abs((c.y||0)-(tgt.y||0))<4&&losClear(c.x,c.z,tgt.x,tgt.z);if(S.seen)break;}}
+  if(S.copSeen)S.seen=true;if(S.stars>0&&!S.seen){S.wT=(S.wT||0)-dt;if(S.wT<=0){S.wT=0.5;S.wSeen=copWitness();}if(S.wSeen)S.seen=true;}
+  if(S.seen||!S.lastSeen)S.lastSeen={x:tgt.x,z:tgt.z};
   if(S.stars>0){
     if(S.seen)S.heatT=0;else S.heatT+=dt;
     if(S.heatT>9+S.stars*2){S.stars--;S.heatT=0;if(S.stars===0){toast('You lost the cops');for(const c of chasing)c.chase=false;}}
     S.spawnT=(S.spawnT||0)-dt;
-    if(chasing.length<want&&S.spawnT<=0){
+    if(chasing.length<want&&S.spawnT<=0&&S.heatT<5){
       S.spawnT=2.2;
       for(let k=0;k<20;k++){const i=randi(0,N),j=randi(0,N),p=nodePos(i,j),d=Math.hypot(p.x-tgt.x,p.z-tgt.z);
         if(d<100||d>220)continue;const dd=pick(validDirs(i,j));const off=laneOff(dd,2);
@@ -3677,7 +3688,7 @@ function frame(now){
   if(S.started){
     updateHeat(dt);updateMission(dt);updateCash(dt);updateShops(dt);updateHalls(dt);
     if(S.deadT>0){S.deadT-=dt;if(S.deadT<=0)respawn();}
-    updateCamera(dt);if(CREW.sw)crewCam(rdt);drawMap();updateHUD();updateAudio();
+    updateCamera(dt);if(CREW.sw)crewCam(rdt);viewCull(dt);drawMap();updateHUD();updateAudio();
   } else introCamera(dt);
   for(const j of jobs){j.m.rotation.y+=dt;j.m.position.y=2+Math.sin(clock*2)*0.2;}
   flash.intensity=Math.max(0,flash.intensity-dt*12);
@@ -4483,6 +4494,19 @@ function updateReactions(dt){if(!S.started)return;const onFoot=!player.inCar&&!p
 
 // ---------- distance culling: hide static scenery and cars beyond the haze ----------
 const CULL={list:[],i:0,ct:0};
+// ---------- only what you can see exists: buildings, props, cars and people outside the camera view (with a margin) are skipped ----------
+const VC={fr:new THREE.Frustum(),m:new THREE.Matrix4(),cam:new THREE.PerspectiveCamera(),sp:new THREE.Sphere(),n:0};
+// hide from the camera (and its shadows) with a render layer, so the game's own show/hide logic is left alone
+function vcLayer(e,hide){if(!e.ms){e.ms=[];e.o.traverse(q=>{if(q.isMesh||q.isPoints||q.isLine||q.isSprite)e.ms.push(q);});}for(const q of e.ms)q.layers.set(hide?31:0);}
+function avMix(a,dt){a.acc=(a.acc||0)+dt;if(a.ped&&a.ped.h._off&&a.acc<0.5)return;a.mixer.update(a.acc);a.acc=0;}
+function viewCull(dt){const C=VC.cam;C.position.copy(camera.position);C.quaternion.copy(camera.quaternion);C.fov=Math.min(150,camera.fov+40);C.aspect=camera.aspect;C.near=0.1;C.far=camera.far;C.updateProjectionMatrix();C.updateMatrixWorld();
+  VC.m.multiplyMatrices(C.projectionMatrix,C.matrixWorldInverse);VC.fr.setFromProjectionMatrix(VC.m);const F=VC.fr,SP=VC.sp,cx=camera.position.x,cz=camera.position.z,t=player.inCar||player;
+  const seen=(x,y,z,r)=>{SP.center.set(x,y,z);SP.radius=r;return F.intersectsSphere(SP);};let off=0;
+  const FF=scene.fog.far+40;for(const e of CULL.list){const dx=e.x-t.x,dz=e.z-t.z,lm=Math.min(e.lim,FF+e.r),far=dx*dx+dz*dz>lm*lm;if(far&&!e.hid&&e.o.visible){e.o.visible=false;e.hid=true;}else if(!far&&e.hid){e.o.visible=true;e.hid=false;}
+    let lay=false;if(!far){const ex=e.x-cx,ez=e.z-cz,nr=50+e.r;if(ex*ex+ez*ez>nr*nr)lay=!seen(e.x,e.y,e.z,e.r);}if(lay!==!!e.lay){e.lay=lay;vcLayer(e,lay);}if(far||lay)off++;}
+  for(const c of cars){if(c._cul||c.mode==='player'||c===player.inCar)continue;{const fx=c.x-t.x,fz=c.z-t.z;if(fx*fx+fz*fz>240*240)continue;}const dx=c.x-cx,dz=c.z-cz,v=dx*dx+dz*dz<30*30||seen(c.x,(c.y||0)+1,c.z,4);if(v===!!c._vh){c._vh=!v;c.mesh.visible=v;}if(!v)off++;}
+  for(const p of peds){const H=p.h;if(p._cul){H._off=true;continue;}const dx=p.x-cx,dz=p.z-cz;H._off=dx*dx+dz*dz>14*14&&!seen(p.x,(p.y||0)+0.9,p.z,1.3);if(H._off)off++;}
+  VC.n=off;}
 
 // merge static scenery that shares a material into one mesh per 160 m cell (far fewer draw calls)
 function staticMerge(skip){for(const p of LIFE.props)skip.add(p.m);for(const d of LIFE.deer)skip.add(d.m);for(const g of LIFE.gators)skip.add(g.g);for(const t of LIFE.tractors)skip.add(t.g);if(ARENA.ball)skip.add(ARENA.ball);ARENA.courts.forEach(C=>skip.add(C.ball));
@@ -4504,12 +4528,11 @@ function setupCull(){try{renderer.domElement.addEventListener("webglcontextlost"
   ARENA.courts.forEach(C=>{C.pl.forEach(p=>dyn.add(p.h.g));dyn.add(C.ball);});if(ARENA.ball)dyn.add(ARENA.ball);if(SKY.lander)dyn.add(SKY.lander);if(SKY.banner)dyn.add(SKY.banner);SKY.cruise.forEach(c=>dyn.add(c.g));if(SKY.heli)dyn.add(SKY.heli.g);if(AIRLINER)dyn.add(AIRLINER);if(player.human)dyn.add(player.human.g);
   staticMerge(new Set(dyn));const box=new THREE.Box3(),sph=new THREE.Sphere();
   for(const o of scene.children){if(dyn.has(o)||o.isLight||o.isCamera||o.isSprite||o.isPoints||o.isLine||o.userData.chunked)continue;if(o.isInstancedMesh&&o.frustumCulled===false)continue;box.setFromObject(o);if(box.isEmpty())continue;box.getBoundingSphere(sph);if(sph.radius>500)continue;
-    CULL.list.push({o,x:sph.center.x,z:sph.center.z,lim:Math.min(640,230+sph.radius*1.5+Math.max(0,box.max.y-12)*6),p0:o.position.clone(),hid:false});}}
+    CULL.list.push({o,x:sph.center.x,z:sph.center.z,y:sph.center.y,r:sph.radius,lim:Math.min(640,230+sph.radius*1.5+Math.max(0,box.max.y-12)*6),p0:o.position.clone(),hid:false});}}
 function updateCull(dt){const t=player.inCar||player,L=CULL.list,n=L.length;
-  if(n){const step=Math.ceil(n/6);for(let k=0;k<step;k++){const i=CULL.i++%n,e=L[i];if(!e)continue;if(e.o.position.distanceToSquared(e.p0)>25){if(e.hid){e.o.visible=true;}L.splice(i,1);continue;}const dx=e.x-t.x,dz=e.z-t.z,far=dx*dx+dz*dz>e.lim*e.lim;
-    if(far&&!e.hid&&e.o.visible){e.o.visible=false;e.hid=true;}else if(!far&&e.hid){e.o.visible=true;e.hid=false;}}}
-  CULL.ct-=dt;if(CULL.ct<=0){CULL.ct=0.4;for(const im of CHUNKED){const dx=im.position.x-t.x,dz=im.position.z-t.z;im.visible=dx*dx+dz*dz<720*720;}for(const ch of SPRAWL.chunks){if(ch.off)continue;const dx=ch.x-t.x,dz=ch.z-t.z,lim=ch.far?660:600;ch.m.visible=dx*dx+dz*dz<lim*lim;}for(const c of cars){if(c.mode==='player'){if(c._cul){c.mesh.visible=true;c._cul=false;}continue;}const dx=c.x-t.x,dz=c.z-t.z,d2=dx*dx+dz*dz,far=d2>240*240;{const lod=d2>70*70;if(lod!==!!c._lod){c._lod=lod;if(!c._body){let best=null,br=-1;for(const ch of c.mesh.children){if(!ch.isMesh)continue;if(!ch.geometry.boundingSphere)ch.geometry.computeBoundingSphere();const rr=ch.geometry.boundingSphere.radius*Math.max(ch.scale.x,ch.scale.y,ch.scale.z);if(rr>br){br=rr;best=ch;}}c._body=best;}for(const ch of c.mesh.children)if(ch!==c._body&&ch.isMesh&&!ch.userData.kHide)ch.visible=!lod;if(c._body&&!c._body.userData.kHide)c._body.visible=true;if(c.hiH&&c.hiH.lod&&c.mode!=='wreck')c.body.geometry=lod?c.hiH.lod:(c.dentG||c.hiH.cut||c.hiH.body);if(c.doorFit){c.doorL.visible=!lod;if(c.cabin)c.cabin.visible=!lod;}}}if(far&&!c._cul&&c.mesh.visible){c.mesh.visible=false;c._cul=true;}else if(!far&&c._cul){c.mesh.visible=true;c._cul=false;}}
-    for(const p of peds){const dx=p.x-t.x,dz=p.z-t.z,d2=dx*dx+dz*dz,far=d2>120*120;{const lod=d2>45*45;if(lod!==!!p._lod){p._lod=lod;const H=p.h;for(const k of ["elL","elR"])if(H[k])H[k].traverse(o=>{if(o.isMesh)o.visible=!lod;});for(const ch of H.g.children)if(ch.isMesh&&ch.geometry.type==="PlaneGeometry")ch.visible=!lod;}}if(far&&!p._cul&&p.h.g.visible){p.h.g.visible=false;p._cul=true;}else if(!far&&p._cul){p.h.g.visible=true;p._cul=false;}}}}
+  if(n){const step=Math.ceil(n/6);for(let k=0;k<step;k++){const i=CULL.i++%n,e=L[i];if(!e)continue;if(e.o.position.distanceToSquared(e.p0)>25){if(e.hid){e.o.visible=true;}if(e.lay)vcLayer(e,false);L.splice(i,1);continue;}}}
+  CULL.ct-=dt;if(CULL.ct<=0){CULL.ct=0.4;for(const im of CHUNKED){const dx=im.position.x-t.x,dz=im.position.z-t.z;const L2=Math.min(720,scene.fog.far+90);im.visible=dx*dx+dz*dz<L2*L2;}for(const ch of SPRAWL.chunks){if(ch.off)continue;const dx=ch.x-t.x,dz=ch.z-t.z,lim=Math.min(ch.far?660:600,scene.fog.far+90);ch.m.visible=dx*dx+dz*dz<lim*lim;}for(const c of cars){if(c.mode==='player'){if(c._cul){c.mesh.visible=true;c._cul=false;}continue;}const dx=c.x-t.x,dz=c.z-t.z,d2=dx*dx+dz*dz,far=d2>240*240;{const lod=d2>70*70;if(lod!==!!c._lod){c._lod=lod;if(!c._body){let best=null,br=-1;for(const ch of c.mesh.children){if(!ch.isMesh)continue;if(!ch.geometry.boundingSphere)ch.geometry.computeBoundingSphere();const rr=ch.geometry.boundingSphere.radius*Math.max(ch.scale.x,ch.scale.y,ch.scale.z);if(rr>br){br=rr;best=ch;}}c._body=best;}for(const ch of c.mesh.children)if(ch!==c._body&&ch.isMesh&&!ch.userData.kHide)ch.visible=!lod;if(c._body&&!c._body.userData.kHide)c._body.visible=true;if(c.hiH&&c.hiH.lod&&c.mode!=='wreck')c.body.geometry=lod?c.hiH.lod:(c.dentG||c.hiH.cut||c.hiH.body);if(c.doorFit){c.doorL.visible=!lod;if(c.cabin)c.cabin.visible=!lod;}}}if(far&&!c._cul&&c.mesh.visible){c.mesh.visible=false;c._cul=true;}else if(!far&&c._cul){c.mesh.visible=true;c._cul=false;}}
+    for(const p of peds){const dx=p.x-t.x,dz=p.z-t.z,d2=dx*dx+dz*dz,far=d2>120*120;{const lod=d2>45*45;if(lod!==!!p._lod){p._lod=lod;const H=p.h;for(const k of ["elL","elR"])if(H[k])H[k].traverse(o=>{if(o.isMesh)o.visible=!lod;});for(const ch of H.g.children)if(ch.isMesh&&ch.geometry.type==="PlaneGeometry")ch.visible=!lod;}}if(far&&!p._cul&&p.h.g.visible){p.h.g.visible=false;p._cul=true;}else if(!far&&p._cul){p.h.g.visible=true;p._cul=false;p.h._off=false;}}}}
 var GX_CITY={};
 // ---------- more cities: Port Coral (skyscraper downtown, north-east) and Bay Harbor (waterfront city, east), each on its own island with bridges ----------
 {const L=c=>new THREE.MeshLambertMaterial({color:c});
@@ -4804,10 +4827,10 @@ function updateAvatars(dt){if(!AV.ready)return;const t=player.inCar||player;
       if(!a&&AV.pool.length<AV.cap+4){a=avMake(nm,1.62+Math.random()*0.22);if(a)AV.pool.push(a);}if(!a)continue;a.ped=p;p._av=a;a.lx=p.x;a.lz=p.z;a.sp=0;a.cur=null;a.fresh=true;a.obj.visible=true;}}
   for(const a of AV.pool){const p=a.ped;if(!p)continue;if((p.dead&&p.state!=='down')||!AV_PED.test(p.state)){if(!p._cul)p.h.g.visible=true;p._av=null;a.ped=null;a.obj.visible=false;continue;}
     p.h.g.visible=false;const g=p.h.g;const lying=AV_LIE.test(p.state)&&!!AV.clips.knockout;a.obj.position.set(lying?p.x+(p._ox||0):g.position.x,lying?p.y+(p._oy||0):g.position.y,lying?p.z+(p._oz||0):g.position.z);a.obj.rotation.order='YXZ';a.obj.rotation.y=g.rotation.y;a.obj.rotation.x=lying&&p.tum?p.tum:0;
-    if(lying){const k=p.state==='down'?'knockout':p.state==='getup'?'getup':'stagger';avPlay(a,k,0.1);const A=a.act[k];if(A){A.timeScale=k==='getup'?A.getClip().duration/1.1:1;if(a.fresh&&k==='knockout'&&p.timer>0.9)A.time=A.getClip().duration;}a.fresh=false;a.lx=p.x;a.lz=p.z;a.mixer.update(dt);continue;}a.fresh=false;
+    if(lying){const k=p.state==='down'?'knockout':p.state==='getup'?'getup':'stagger';avPlay(a,k,0.1);const A=a.act[k];if(A){A.timeScale=k==='getup'?A.getClip().duration/1.1:1;if(a.fresh&&k==='knockout'&&p.timer>0.9)A.time=A.getClip().duration;}a.fresh=false;a.lx=p.x;a.lz=p.z;avMix(a,dt);continue;}a.fresh=false;
     const sp=Math.hypot(p.x-a.lx,p.z-a.lz)/Math.max(dt,1e-3);a.lx=p.x;a.lz=p.z;a.sp+=(Math.min(sp,9)-a.sp)*Math.min(1,dt*6);const v=a.sp;
     const k=(p.state==='flee'||v>3.2)?(p.hp<45&&AV.clips.injured?'injured':'run'):v>0.2?'walk':'idle';avPlay(a,k,0.3);const A=a.act[k];if(A)A.timeScale=k==='walk'?clamp(v/1.35,0.6,1.6):k==='run'||k==='injured'?clamp(v/4.6,0.75,1.4):1;
-    a.mixer.update(dt);}}
+    avMix(a,dt);}}
 
 // ---------- Kenney models: 20 vehicle types in traffic, and textured houses / shops / skyscrapers in the newer districts ----------
 var KN={ready:false,cars:{},bld:{},pending:0};
