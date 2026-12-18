@@ -3724,7 +3724,7 @@ function updateGrass(){GRASS_T.value=clock;if(qLevel<2){grassIM.visible=false;re
   const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),sc=new THREE.Vector3(),col=new THREE.Color(),Y=new THREE.Vector3(0,1,0),step=1.5,R=55;let n=0;
   const gx0=Math.floor((cx-R)/step),gz0=Math.floor((cz-R)/step),cnt=Math.ceil(2*R/step);
   for(let i=0;i<=cnt&&n<GRASS_N;i++)for(let j=0;j<=cnt&&n<GRASS_N;j++){const gx=gx0+i,gz=gz0+j,hs=Math.sin(gx*127.1+gz*311.7)*43758.5453,fr=hs-Math.floor(hs);
-    const x=gx*step+fr*step,z=gz*step+((fr*7.13)%1)*step,dx=x-cx,dz=z-cz;if(dx*dx+dz*dz>R*R)continue;let y=grassY(x,z);if(y<0)continue;y+=terrainH(x,z);
+    const x=gx*step+fr*step,z=gz*step+((fr*7.13)%1)*step,dx=x-cx,dz=z-cz;if(dx*dx+dz*dz>R*R)continue;let y=grassY(x,z);if(y<0)continue;const th=terrainH(x,z);if(th>0.3&&Math.abs(terrainH(x+2,z)-terrainH(x-2,z))+Math.abs(terrainH(x,z+2)-terrainH(x,z-2))>2.6)continue;y+=th;
     v.set(x,y,z);q.setFromAxisAngle(Y,fr*6.28);const sz=0.8+fr*0.7;sc.set(sz,sz*(0.8+((fr*3.7)%1)*0.6),sz);m4.compose(v,q,sc);grassIM.setMatrixAt(n,m4);
     const fl=(fr*13.3)%1;if(fl>0.975)col.setRGB(1.7,1.55,0.45);else if(fl>0.955)col.setRGB(1.7,1.7,1.7);else col.setRGB(0.85+fl*0.25,0.9+fl*0.2,0.8);grassIM.setColorAt(n,col);n++;}
   grassIM.count=n;grassIM.instanceMatrix.needsUpdate=true;if(grassIM.instanceColor)grassIM.instanceColor.needsUpdate=true;}
@@ -3862,6 +3862,35 @@ function fzSkills(c,dt,fs,lat){if(FZ.brokeT>0){FZ.brokeT-=dt;if(FZ.brokeT<=0)fzU
   if(live)FZ.idle=0;else FZ.idle+=dt;
   if(FZ.pts>0&&FZ.idle>3){const cash=Math.round(FZ.pts/40);addMoney(cash);toast('Skill chain banked: '+Math.round(FZ.pts).toLocaleString()+' pts · +$'+cash,'good');FZ.pts=0;FZ.chain=0;FZ.mult=1;FZ.last='';}
   fzShow();}
+
+// ---------- open-world terrain shading (Forza-like): photo grass with two scales (no visible tiling), dirt and mud patches, rock on slopes with side-projection, per-pixel normal detail, wet darkening ----------
+function terSplatLoad(){if(!TER||!TER.meshes||!TER.meshes.length||qLevel<1)return;const TL=new THREE.TextureLoader(),an=Math.min(8,renderer.capabilities.getMaxAnisotropy?renderer.capabilities.getMaxAnisotropy():1),T={};let left=5;
+  for(const n of ['grass','grass_n','rock','rock_n','sand'])TL.load('models/tex/'+n+'.jpg',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=an;if(!/_n/.test(n))t.encoding=THREE.LinearEncoding;T[n]=t;if(--left===0)terSplat(T);});}
+function terSplat(T){const U={tG:{value:T.grass},tGN:{value:T.grass_n},tR:{value:T.rock},tRN:{value:T.rock_n},tS:{value:T.sand},uWet:{value:0}};
+  const m=new THREE.MeshPhongMaterial({vertexColors:true,shininess:5,specular:0x0b0b0b,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+  m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying vec3 vWN;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWP=(modelMatrix*vec4(position,1.0)).xyz;vWN=normalize(mat3(modelMatrix)*normal);');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+uniform sampler2D tG,tGN,tR,tRN,tS;uniform float uWet;varying vec3 vWP;varying vec3 vWN;
+float th21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float tvn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(th21(i),th21(i+vec2(1.0,0.0)),f.x),mix(th21(i+vec2(0.0,1.0)),th21(i+1.0),f.x),f.y);}`)
+    .replace('#include <color_fragment>','')
+    .replace('#include <map_fragment>',`vec2 wp=vWP.xz;float macro=tvn(wp/90.0)*0.6+tvn(wp/23.0)*0.4;
+  vec3 gT=(texture2D(tG,wp/6.5).rgb*0.55+texture2D(tG,wp/29.0+0.37).rgb*0.45)/vec3(0.372,0.529,0.237);
+  vec3 grassC=vColor*gT*(0.8+0.4*macro)*1.08;
+  float dirtM=0.85*smoothstep(0.62,0.8,tvn(wp/46.0+7.3)*0.7+tvn(wp/7.0)*0.3);
+  vec3 dirt=texture2D(tS,wp/7.0).rgb*vec3(0.56,0.47,0.37)*(0.85+0.3*macro);dirt=mix(dirt,dirt*vec3(0.55,0.5,0.46),uWet);
+  float slope=1.0-clamp(vWN.y,0.0,1.0);float rockM=smoothstep(0.2,0.36,slope+(tvn(wp/5.0)-0.5)*0.14);
+  vec3 rT=texture2D(tR,wp/9.0).rgb,rS=texture2D(tR,vec2(vWP.x+vWP.z,vWP.y*1.4)/9.0).rgb;
+  vec3 rock=mix(rT,rS,smoothstep(0.3,0.75,slope))*vec3(0.92,0.86,0.78)*(0.78+0.34*macro);
+  vec3 tcol=mix(grassC,dirt,dirtM*(1.0-rockM));tcol=mix(tcol,rock,rockM);tcol*=1.0-0.18*uWet;
+  diffuseColor.rgb*=tcol;`)
+    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+  {vec3 gn=texture2D(tGN,wp/6.5).xyz*2.0-1.0;vec3 rn=texture2D(tRN,wp/9.0).xyz*2.0-1.0;vec3 dn=mix(gn*0.55,rn*1.1,rockM);
+   normal=normalize(normal+(viewMatrix*vec4(dn.x,0.0,dn.y,0.0)).xyz*0.7);}`);
+    m.userData.sh=sh;};
+  m.userData.U=U;for(const me of TER.meshes)me.material=m;TER.mat=m;TER.splat=m;}
+{const _gs=gx3Tick;gx3Tick=function(dt){_gs(dt);if(TER&&TER.splat)TER.splat.userData.U.uWet.value=GFX.wet||0;};}
 
 // ---------- GTA-feel pack: ragdoll falls, crash debris, story missions with cutscene intros, roadblocks + spike strips, police scanner, arguing people ----------
 function gtaDebris(c,n,imp){const col=(c.body&&c.body.material&&c.body.material.color)?c.body.material.color.getHex():0x777777,k=Math.min(10,3+imp/5);
@@ -6035,7 +6064,7 @@ function stuntSpawn(){try{const back=78;let best=null;for(const r of STUNT.ramps
   if(!best)return false;const r=best.r,h=Math.atan2(r.ux,r.uz),c=spawnCar(best.sx,best.sz,h,'parked',false,'coupe');c.mode='player';c.s=0;c.vx=c.vz=0;player.inCar=c;player.x=c.x;player.z=c.z;player.h=h;player.human.g.visible=false;lookIdle=2;camYaw=h+Math.PI;STUNT.spawn={x:best.sx,z:best.sz,h,id:r.id};
   toast('Stunt jump straight ahead · floor it (W) and hit the ramp · J = try again');return true;}catch(e){return false;}}
 function start(){
-  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();stuntSetup();arcSetup();setTimeout(surfLoad,2500);setTimeout(skyMapLoad,3500);setTimeout(carDetailLoad,3000);setTimeout(ixLoad,4000);if(/[?&]spawn=stack\b/.test(location.search))setTimeout(ixSpawn,6000);if(/[?&]spawn=lane\b/.test(location.search))setTimeout(oshSpawn,6000);setTimeout(carModelLoad,2200);setTimeout(doorsLoad,2600);setTimeout(superShowcase,1800);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
+  S.started=true;mpInit();findsSetup();vendSetup();mallSetup();stuntSetup();arcSetup();setTimeout(surfLoad,2500);setTimeout(skyMapLoad,3500);setTimeout(carDetailLoad,3000);setTimeout(ixLoad,4000);if(/[?&]spawn=stack\b/.test(location.search))setTimeout(ixSpawn,6000);if(/[?&]spawn=lane\b/.test(location.search))setTimeout(oshSpawn,6000);setTimeout(carModelLoad,2200);setTimeout(doorsLoad,2600);setTimeout(terSplatLoad,1800);setTimeout(superShowcase,1800);lobbySetup();setTimeout(knLoad,4000);setTimeout(avLoad,1500);setTimeout(()=>toast('Q: radio · E: horn · B: free play (do whatever you want)'),6000);setTimeout(()=>toast('E: talk to people · G: wave · C: sit · Y: taxi · hold X: surrender'),14000);setTimeout(()=>toast('There are '+FINDS.list.length+' hidden places out in the swamps, woods and countryside · B for a hint'),24000);setupCull();try{const sv=JSON.parse(localStorage.getItem('sunline-save')||'null');if(sv&&typeof sv.money==='number'){S.money=sv.money;addMoney(0);}}catch(e){}scene.traverse(o=>{if(o.isInstancedMesh&&!o.userData.chunked)o.frustumCulled=false;});
   {const fb=document.createElement('button');fb.id='freeBtn';fb.textContent='FREE PLAY (B)';fb.style.cssText='position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:30;padding:5px 12px;border:0;border-radius:8px;background:rgba(45,211,111,.85);color:#062;font:700 12px Segoe UI,Arial,sans-serif;cursor:pointer';fb.addEventListener('click',e=>{e.stopPropagation();freeToggle();});document.body.appendChild(fb);}
   if(isTouch){$('touch').hidden=false;$('hint').hidden=true;}
   camYaw=player.h+Math.PI;
