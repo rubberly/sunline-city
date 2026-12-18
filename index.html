@@ -3227,11 +3227,11 @@ function updatePlayerCar(dt,inp){
   let fs=c.vx*fx+c.vz*fz;let lx=c.vx-fx*fs,lz=c.vz-fz*fs;
   // real-world numbers per vehicle: mass, engine power, drag area, wheelbase, top speed; tyres give at most mu*g of grip (friction circle)
   const PH=arcPhys(c,carPhys(c)),dead=S.deadT>0,air=!!c.air,G=9.81,v=Math.abs(fs);
-  const thr=dead?0:Math.max(0,inp.f),brk=dead?0:Math.max(0,-inp.f);
+  const thr=dead?0:Math.max(0,inp.f),brk=dead?0:Math.max(0,-inp.f);fzBox(c,v,PH,dt,thr,inp);
   const swamp=inSwampWater(c.x,c.z),mu=(c.moto?1.0:0.95)*(1-0.33*GFX.wet)*(swamp?0.45:1)*(ARC.on?1.2:1)*(c.flat?0.6:1);
   let aL=0;
   if(!air){const drive=0.72*PH.P/Math.max(v,4)/PH.m,tract=mu*G*(PH.awd?1:0.55);
-    if(thr>0){if(fs<-0.5)aL+=mu*G*0.95*thr;else if(fs<PH.vt)aL+=Math.min(drive,tract)*thr;}
+    if(thr>0){if(fs<-0.5)aL+=mu*G*0.95*thr;else if(fs<PH.vt)aL+=Math.min(drive*(c.tq||1),tract)*thr;}
     if(brk>0){if(fs>0.5)aL-=mu*G*0.95*brk;else if(fs>-PH.vr)aL-=Math.min(drive*0.45,tract)*brk;}
     if(inp.brake)aL-=Math.sign(fs)*Math.min(Math.abs(fs)/Math.max(dt,1e-3),mu*G*(ARC.drift?0.12:0.5));
     if(thr===0&&brk===0)aL-=Math.sign(fs)*0.55;
@@ -3243,10 +3243,10 @@ function updatePlayerCar(dt,inp){
   if(swamp&&Math.abs(fs)>4&&Math.random()<0.6)emit(c.x+rand(-1,1),0.5,c.z+rand(-1,1),rand(-2,2),rand(1,3),rand(-2,2),0xb8c8b0,0.6,0.6,1.5);
   const steer=dead?0:-inp.s;
   let vxw=fx*fs+lx,vzw=fz*fs+lz;
-  {const dmax=(c.moto?0.5:0.6)/(1+v*v/(ARC.on?(ARC.drift?2500:1400):600));let r=fs*Math.tan(steer*dmax)/PH.WB;const rmax=(ARC.drift?2.6:inp.brake?2.0:ARC.on?1.5:1.05)*mu*G/Math.max(v,1);if(Math.abs(r)>rmax)r=Math.sign(r)*rmax;if(ARC.drift)r*=clamp((0.95-ARC.slip)/0.35,0,1);
-    if(air){c.av=(c.av||0)*Math.exp(-(ARC.on?2:0.1)*dt);if(ARC.on)c.av+=steer*2.2*dt;}else c.av=(c.av||0)+(r-(c.av||0))*(1-Math.exp(-dt/0.12));c.h+=c.av*dt;}
+  {const dmax=(c.moto?0.5:0.6)/(1+v*v/(ARC.on?(ARC.drift?2500:1400):1500));let r=fs*Math.tan(steer*dmax)/PH.WB;const rmax=(ARC.drift?2.6:inp.brake?2.0:ARC.on?1.5:1.28*(1+0.5*FZ.ovs))*mu*G/Math.max(v,1);if(Math.abs(r)>rmax)r=Math.sign(r)*rmax;if(ARC.drift)r*=clamp((0.95-ARC.slip)/0.35,0,1);
+    if(air){c.av=(c.av||0)*Math.exp(-(ARC.on?2:0.1)*dt);if(ARC.on)c.av+=steer*2.2*dt;}else c.av=(c.av||0)+(r-(c.av||0))*(1-Math.exp(-dt/(ARC.on?0.12:0.075)));c.h+=c.av*dt;}
   const nfx=Math.sin(c.h),nfz=Math.cos(c.h);fs=vxw*nfx+vzw*nfz;lx=vxw-nfx*fs;lz=vzw-nfz*fs;
-  if(!air){const latA=mu*G*Math.sqrt(Math.max(0.1,1-Math.min(1,(aL/(mu*G*(ARC.on?2.5:1)))**2)))*(ARC.drift?arcDriftGrip(Math.atan2(Math.hypot(lx,lz),Math.max(1,Math.abs(fs)))):inp.brake?0.3:ARC.on?1.5:1),lv=Math.hypot(lx,lz);if(lv>0){const k=Math.max(0,lv-latA*dt)/lv,v0=Math.hypot(fs,lv);lx*=k;lz*=k;if(ARC.drift&&fs>0)fs=Math.sqrt(Math.max(fs*fs,(v0*0.9985)**2-(lv*k)**2));}}
+  if(!air){const latA=mu*G*Math.sqrt(Math.max(0.1,1-Math.min(1,(aL/(mu*G*(ARC.on?2.5:1)))**2)))*(ARC.drift?arcDriftGrip(Math.atan2(Math.hypot(lx,lz),Math.max(1,Math.abs(fs)))):inp.brake?0.3:ARC.on?1.5:fzGrip(lx,lz,fs)),lv=Math.hypot(lx,lz);if(lv>0){const k=Math.max(0,lv-latA*dt)/lv,v0=Math.hypot(fs,lv);lx*=k;lz*=k;if(ARC.drift&&fs>0)fs=Math.sqrt(Math.max(fs*fs,(v0*0.9985)**2-(lv*k)**2));}}
   {const aLat=air?0:fs*(c.av||0),tr2=clamp(aLat*0.018,-0.19,0.19),td=air?0:clamp(-aL*0.011,-0.12,0.12);c.rollV=(c.rollV||0)+((tr2-(c.roll||0))*62-(c.rollV||0)*8)*dt;c.roll=clamp((c.roll||0)+c.rollV*dt,-0.24,0.24);c.diveV=(c.diveV||0)+((td-(c.dive||0))*70-(c.diveV||0)*9)*dt;c.dive=clamp((c.dive||0)+c.diveV*dt,-0.14,0.14);}
   c.vx=nfx*fs+lx;c.vz=nfz*fs+lz;c.s=fs;
   c.x+=c.vx*dt;c.z+=c.vz*dt;
@@ -3256,11 +3256,11 @@ function updatePlayerCar(dt,inp){
     for(const p of s.panes){if(!p.broken&&!p.col.off&&Math.abs(c.z-p.z)<2.6&&c.x>p.x-p.w/2-1.2&&c.x<p.x+p.w/2+1.2){breakPane(s,p);c.hp-=4;S.shake=Math.max(S.shake,0.4);}}}
   mpCarHits(c);
   if(!c.boat)vertical(c,dt);const n=c.boat?null:((c.deck&&c.y>1.5)?railPush(c,2.0):collide(c,2.0));
-  if(n){const vn=c.vx*n.x+c.vz*n.z;if(vn<0){c.vx-=n.x*vn*1.35;c.vz-=n.z*vn*1.35;const imp=-vn;if(imp>5){c.hp-=imp*1.1;(c._dents||(c._dents=[])).push([n.x,n.z,imp]);if(imp>12)gtaDebris(c,n,imp);S.shake=Math.max(S.shake,Math.min(0.8,imp/30));thud(Math.min(1,imp/25));c.av=(c.av||0)+(n.x*Math.cos(c.h)-n.z*Math.sin(c.h))*imp*0.05;c.bv=(c.bv||0)-imp*0.05;}}}
+  if(n){const vn=c.vx*n.x+c.vz*n.z;if(vn<0){c.vx-=n.x*vn*1.35;c.vz-=n.z*vn*1.35;const imp=-vn;if(imp>5){c.hp-=imp*1.1;(c._dents||(c._dents=[])).push([n.x,n.z,imp]);if(imp>12)gtaDebris(c,n,imp);fzCrash(imp);S.shake=Math.max(S.shake,Math.min(0.8,imp/30));thud(Math.min(1,imp/25));c.av=(c.av||0)+(n.x*Math.cos(c.h)-n.z*Math.sin(c.h))*imp*0.05;c.bv=(c.bv||0)-imp*0.05;}}}
   const lat=Math.hypot(lx,lz);
   if(lat>5&&Math.random()<0.6){const bx=c.x-nfx*1.8,bz=c.z-nfz*1.8;emit(bx+rand(-.8,.8),(c.y||0)+0.4,bz,rand(-.5,.5),rand(.5,1.5),rand(-.5,.5),0xdddddd,rand(.6,1),1.2,2.5);}
   c.steerP.forEach(p=>p.rotation.y+=(steer*0.45-p.rotation.y)*(1-Math.exp(-10*dt)));
-  c.hitCd=Math.max(0,c.hitCd-dt);
+  c.hitCd=Math.max(0,c.hitCd-dt);fzSkills(c,dt,fs,lat);
 }
 function chooseNext(c,tgt){
   const i=c.ti,j=c.tj;const opts=validDirs(i,j);let d;
@@ -3541,7 +3541,7 @@ function updateCamera(dt){
   if(player.inCar){const c=player.inCar;tx=c.x;ty=(c.y||0)+1.6;tz=c.z;lookIdle+=dt;
     const sp=Math.hypot(c.vx,c.vz);
     if(keys.KeyC||pad.rs){camYaw=c.h;lookIdle=1.3;}
-    else if(lookIdle>1.2){const back=c.s<-2?c.h:c.h+Math.PI;camYaw+=angDiff(camYaw,back)*(1-Math.exp(-3.2*dt));camPitch=lerp(camPitch,S.camMode===3?0.32:0.24,1-Math.exp(-2*dt));}
+    else if(lookIdle>1.2){const vh=Math.atan2(c.vx,c.vz),back=c.s<-2?c.h:(sp>6&&!c.boat?c.h+angDiff(c.h,vh)*0.55:c.h)+Math.PI;camYaw+=angDiff(camYaw,back)*(1-Math.exp(-4.2*dt));camPitch=lerp(camPitch,S.camMode===3?0.3:0.2,1-Math.exp(-2*dt));}
     dist=[7.2,9,12.5,9][S.camMode==null?1:S.camMode]+sp*0.07+ARC.boostK*1.0;camera.fov=lerp(camera.fov,62+Math.min(16,sp*0.4)+ARC.boostK*14,1-Math.exp(-3*dt));
   } else {if(!S.ct||Math.abs(S.ct.x-player.x)+Math.abs(S.ct.z-player.z)>20)S.ct={x:player.x,y:player.y,z:player.z};{const kf=1-Math.exp(-14*dt);S.ct.x+=(player.x-S.ct.x)*kf;S.ct.y+=(player.y-S.ct.y)*(1-Math.exp(-9*dt));S.ct.z+=(player.z-S.ct.z)*kf;}tx=S.ct.x;ty=S.ct.y+1.6;tz=S.ct.z;dist=S.insideShop?3.6:[4,5.2,7.2,5.2][S.camMode==null?1:S.camMode];camera.fov=lerp(camera.fov,62,1-Math.exp(-3*dt));
     if(WPN.aimK>0.01){const k=WPN.aimK;dist=lerp(dist,2.4,k);tx+=Math.cos(camYaw)*0.62*k;tz-=Math.sin(camYaw)*0.62*k;ty+=0.1*k;camera.fov=lerp(camera.fov,52,k);}else if(camPitch<-0.05)camPitch=lerp(camPitch,-0.05,1-Math.exp(-6*dt));}
@@ -3639,7 +3639,7 @@ function toggleMute(){muted=!muted;if(master)master.gain.value=(muted||S.paused)
 function hornSound(){if(!AC||muted)return;try{const t=AC.currentTime,g=AC.createGain();g.gain.setValueAtTime(0.08,t);g.gain.setTargetAtTime(0,t+0.35,0.04);g.connect(master);
   [392,494].forEach(fq=>{const o=AC.createOscillator();o.type='square';o.frequency.value=fq;const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1800;o.connect(lp);lp.connect(g);o.start(t);o.stop(t+0.5);});}catch(e){}}
 function updateAudio(){if(!AC)return;const t=AC.currentTime;
-  if(player.inCar){const c=player.inCar;eng.frequency.setTargetAtTime(c.moto?70+Math.abs(c.s)*5.5:42+Math.abs(c.s)*3.2,t,0.08);engGain.gain.setTargetAtTime(0.05,t,0.1);}else engGain.gain.setTargetAtTime(0,t,0.1);
+  if(player.inCar){const c=player.inCar;eng.frequency.setTargetAtTime(c.moto?70+Math.abs(c.s)*5.5:c.boat?42+Math.abs(c.s)*3.2:30+(c.rpm||900)*0.0175,t,c.boat?0.08:0.04);engGain.gain.setTargetAtTime(0.04+0.03*clamp(((c.rpm||900)-900)/6600,0,1),t,0.1);}else engGain.gain.setTargetAtTime(0,t,0.1);
   const tgt=player.inCar||player;let nd=1e9;for(const c of cars)if(c.mode==='police'&&c.chase)nd=Math.min(nd,Math.hypot(c.x-tgt.x,c.z-tgt.z));
   if(!alarmOsc){alarmOsc=AC.createOscillator();alarmOsc.type='square';alarmGain=AC.createGain();alarmGain.gain.value=0;alarmOsc.connect(alarmGain);alarmGain.connect(master);alarmOsc.start();}
   let ad=1e9;for(const s of shops)if(s.alarmT>0)ad=Math.min(ad,Math.hypot(s.cx-tgt.x,s.cz-tgt.z));
@@ -3659,8 +3659,8 @@ function updateHUD(){
   $('stars').classList.toggle('flash',S.stars>0&&S.seen);
   $('hpBar').style.width=S.hp+'%';$('hpBar').classList.toggle('low',S.hp<30);
   const c=player.inCar,ai=player.inAir;$('speedo').hidden=!c&&!ai;$('spdUnit').textContent=ai?('KNOTS · ALT '+Math.round(ai.y-ai.T.gear)+' m'):(c&&c.boat?'KNOTS':'MPH');
-  if(c){$('mph').textContent=Math.round(Math.hypot(c.vx,c.vz)*(c.boat?1.944:2.237));$('carHp').style.width=clamp(c.hp,0,100)+'%';}
-  if(ai){$('mph').textContent=Math.round(ai.v*1.944);$('carHp').style.width=clamp(ai.hp,0,100)+'%';}
+  if(c){fzHud(c);$('mph').textContent=Math.round(Math.hypot(c.vx,c.vz)*(c.boat?1.944:2.237));$('carHp').style.width=clamp(c.hp,0,100)+'%';}
+  if(ai){fzHud(null);$('mph').textContent=Math.round(ai.v*1.944);$('carHp').style.width=clamp(ai.hp,0,100)+'%';}
   $('bust').hidden=S.bustT<=0.05;$('bustBar').style.width=clamp(S.bustT/2.2*100,0,100)+'%';
   // prompt
   let pr='',pk=isTouch?'CAR':(pad.on?'Y':'F');
@@ -3831,6 +3831,38 @@ function gx3Tick(dt){GX3.t+=dt;doorTick(dt);gtaTick(dt);const tg=player.inCar||p
       if(A.here&&A.t-A.ht>14){c.mode='traffic';c.goal=null;c.cruise=12;if(A.b&&!A.b.gone&&typeof resetPed==='function'&&Math.hypot(A.b.x-camera.position.x,A.b.z-camera.position.z)>25){A.b.gone=true;}}
       if(A.here&&A.t-A.ht>30){c.ems=false;GX3.amb=null;GX3.ambCd=60;}}}
 }
+// ---------- Forza-style driving: 6-speed gearbox with a torque curve and rev limiter, tachometer, grippy-but-progressive tyres, RWD power slides, skill chains ----------
+const FZ={ovs:0,chain:0,mult:1,pts:0,idle:0,dr:0,spd:0,air:0,hp:0,el:null,tach:null,last:'',lastT:0};
+const FZ_UP=[0.2,0.34,0.49,0.64,0.81,1.0];
+function fzBox(c,v,PH,dt,thr,inp){if(c.boat){c.tq=1;return;}const vt=PH.vt||50;let g=c.gear||0;c.shT=Math.max(0,(c.shT||0)-dt);
+  if(c.s<-0.5)g=0;else if(g<5&&v>FZ_UP[g]*vt*0.96&&thr>0.05&&c.shT<=0){g++;c.shT=0.17;fzShift();}else if(g>0&&v<FZ_UP[g-1]*vt*0.6&&c.shT<=0){g--;c.shT=0.07;}
+  c.gear=g;const n=clamp(v/(FZ_UP[g]*vt),0,1.02),tgt=900+6600*Math.max(n,v<3?thr*0.45:0),r0=c.rpm||900;c.rpm=r0+(tgt-r0)*(1-Math.exp(-dt*(c.shT>0?22:10)));
+  c.tq=ARC.on?1:(c.shT>0.05?0.25:0.84+0.32*Math.sin(Math.PI*clamp(c.rpm/7500,0.12,1)));if(g===5&&n>=0.99&&!ARC.on)c.tq*=Math.floor(clock*16)%2?0.3:1;
+  FZ.ovs=(!ARC.on&&!PH.awd&&!c.moto)?clamp((thr-0.6)/0.4,0,1)*clamp(1-v/24,0,1)*clamp(Math.abs(inp.s)/0.5,0,1):0;}
+function fzShift(){if(!AC||muted)return;try{noiseBurst(0.05,700,3,0.018,null,AC.currentTime);}catch(e){}}
+// tyres: more grip than before, but past ~7 degrees of slip they let go gradually, so slides hold and recover smoothly
+function fzGrip(lx,lz,fs){const slip=Math.atan2(Math.hypot(lx,lz),Math.max(1,Math.abs(fs)));let f=1.22;if(slip>0.12)f*=Math.max(0.68,1-(slip-0.12)*1.1);return f*(1-0.45*FZ.ovs);}
+function fzHud(c){const sp=document.getElementById('speedo');if(!sp)return;if(!FZ.tach){const d=document.createElement('div');d.style.cssText='display:flex;align-items:center;gap:8px;margin-top:6px';
+    d.innerHTML='<b style="font:italic 800 26px var(--display),Impact,sans-serif;color:#fff;min-width:22px;text-align:center;text-shadow:0 2px 4px rgba(0,0,0,.6)">N</b><div style="display:flex;gap:2px;align-items:flex-end">'+Array.from({length:14},(_,i)=>'<i style="display:block;width:6px;height:'+(6+i*0.9)+'px;border-radius:2px;background:rgba(255,255,255,.18)"></i>').join('')+'</div>';sp.appendChild(d);FZ.tach={box:d,g:d.firstChild,seg:[...d.lastChild.children],on:-1};}
+  const T=FZ.tach;if(!c||c.boat){T.box.style.display='none';return;}T.box.style.display='flex';const g=c.s<-0.5?'R':Math.hypot(c.vx,c.vz)<0.5&&!(c.rpm>1500)?'N':String((c.gear||0)+1);if(T.g.textContent!==g)T.g.textContent=g;
+  const on=Math.round(clamp(((c.rpm||900)-900)/6600,0,1)*14);if(on!==T.on){T.on=on;T.seg.forEach((e,i)=>{e.style.background=i<on?(i>=12?'#ff3b3b':i>=10?'#ffc93b':'#fff'):'rgba(255,255,255,.18)';});}}
+// skill chains: drift, speed, air and near misses build a multiplier; bank it by keeping clean for 3 s, a crash loses it
+function fzUI(){if(FZ.el)return FZ.el;const d=document.createElement('div');d.style.cssText='position:fixed;left:50%;top:16%;transform:translateX(-50%);text-align:center;pointer-events:none;z-index:4;font-family:var(--display),Impact,sans-serif;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.6);opacity:0;transition:opacity .25s';
+  d.innerHTML='<div style="font:italic 800 30px var(--display),Impact,sans-serif;letter-spacing:1px"></div><div style="font:700 15px var(--display),Impact,sans-serif;letter-spacing:3px;color:#ffd35c"></div>';document.body.appendChild(d);return FZ.el=d;}
+function fzShow(){const d=fzUI();d.style.opacity=FZ.pts>0||FZ.dr>0||FZ.spd>0?'1':'0';const live=FZ.dr>20?'DRIFT '+Math.round(FZ.dr/10)*10:FZ.spd>20?'SPEED '+Math.round(FZ.spd/10)*10:FZ.last;
+  d.firstChild.textContent=(FZ.mult>1?'x'+FZ.mult+'  ':'')+Math.round(FZ.pts).toLocaleString();d.lastChild.textContent=live;}
+function fzAdd(name,pts){pts=Math.round(pts/10)*10;if(pts<10)return;FZ.chain++;FZ.mult=Math.min(9,1+Math.floor(FZ.chain/2));FZ.pts+=pts*FZ.mult;FZ.last=name+' +'+pts;FZ.idle=0;}
+function fzCrash(imp){if(imp<8||!(FZ.pts>0||FZ.dr>0))return;FZ.pts=0;FZ.chain=0;FZ.mult=1;FZ.dr=FZ.spd=0;FZ.last='';const d=fzUI();d.firstChild.textContent='CHAIN BROKEN';d.lastChild.textContent='';d.style.opacity='1';FZ.brokeT=1.2;}
+function fzSkills(c,dt,fs,lat){if(FZ.brokeT>0){FZ.brokeT-=dt;if(FZ.brokeT<=0)fzUI().style.opacity='0';return;}if(ARC.on||c.boat||S.deadT>0){if(FZ.el)FZ.el.style.opacity='0';return;}
+  const v=Math.hypot(c.vx,c.vz),slip=Math.atan2(lat,Math.max(1,Math.abs(fs)));let live=false;
+  if(slip>0.26&&v>9&&!c.air){FZ.dr+=dt*v*slip*25;live=true;}else if(FZ.dr>0){fzAdd('DRIFT',FZ.dr);FZ.dr=0;}
+  if(v>40&&!c.air){FZ.spd+=dt*70;live=true;}else if(FZ.spd>0){fzAdd('SPEED',FZ.spd);FZ.spd=0;}
+  if(c.air){FZ.air+=dt*320;live=true;}else{if(FZ.air>90)fzAdd('AIR',FZ.air);FZ.air=0;}
+  if(v>17)for(const o of cars){if(o===c||o.mode==='wreck'||o.mode==='parked'||Math.abs(o.x-c.x)>4||Math.abs(o.z-c.z)>4||(o._nm||0)>clock)continue;const d=Math.hypot(o.x-c.x,o.z-c.z);if(d<3.4&&d>2.2){o._nm=clock+3;fzAdd('NEAR MISS',250);}}
+  if(live)FZ.idle=0;else FZ.idle+=dt;
+  if(FZ.pts>0&&FZ.idle>3){const cash=Math.round(FZ.pts/40);addMoney(cash);toast('Skill chain banked: '+Math.round(FZ.pts).toLocaleString()+' pts · +$'+cash,'good');FZ.pts=0;FZ.chain=0;FZ.mult=1;FZ.last='';}
+  fzShow();}
+
 // ---------- GTA-feel pack: ragdoll falls, crash debris, story missions with cutscene intros, roadblocks + spike strips, police scanner, arguing people ----------
 function gtaDebris(c,n,imp){const col=(c.body&&c.body.material&&c.body.material.color)?c.body.material.color.getHex():0x777777,k=Math.min(10,3+imp/5);
   for(let i=0;i<k;i++)emit(c.x-n.x*1.8+rand(-.6,.6),(c.y||0)+0.6+Math.random()*0.6,c.z-n.z*1.8+rand(-.6,.6),-n.x*rand(1,4)+rand(-2,2),rand(2,5),-n.z*rand(1,4)+rand(-2,2),i%2?col:0x1a1a1c,rand(0.8,1.4),rand(0.1,0.22),0.6);
